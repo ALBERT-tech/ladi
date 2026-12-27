@@ -1,0 +1,6 @@
+node_modules/
+qa-output/
+dist/
+*.log
+*.zip
+Лады офлайн.html

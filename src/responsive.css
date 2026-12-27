@@ -1,0 +1,595 @@
+.exitFocus {
+  display: none;
+}
+@media (min-width: 1021px) {
+  #layout.collapsed,
+  #layout.focus {
+    grid-template-columns: 0 1fr;
+  }
+  .collapsed #library,
+  .focus #library {
+    visibility: hidden;
+  }
+  .collapsed .unfold {
+    display: inline-flex;
+  }
+  .focus .headline {
+    padding-block: 14px;
+  }
+  .focus .cover.album,
+  .focus .byline,
+  .focus .tempo,
+  .focus .tools button:not(.expand) {
+    display: none;
+  }
+  .focus .heading h1 {
+    font-size: 25px;
+  }
+  .focus .tools {
+    padding: 0;
+  }
+  .focus #sheet {
+    font-size: calc(26px + var(--scale));
+  }
+}
+@media (min-height: 900px) {
+  .grid {
+    max-height: calc(100dvh - 525px);
+  }
+}
+@media (max-height: 820px) and (min-width: 761px) {
+  :root {
+    --player: 80px;
+  }
+  .headline {
+    padding-block: 19px;
+  }
+  .cover.album {
+    width: 93px;
+    border-radius: 12px;
+  }
+  .heading {
+    gap: 4px;
+  }
+  h1 {
+    font-size: 32px;
+  }
+  .brand {
+    padding-block: 18px;
+  }
+  .add {
+    margin-bottom: 13px;
+  }
+  .tabs {
+    margin: 8px 0;
+  }
+  .track {
+    padding-block: 7px;
+  }
+  .libbottom {
+    padding-block: 7px;
+  }
+  .libbottom button {
+    height: 33px;
+  }
+  #offline {
+    margin-top: 5px;
+  }
+  .track {
+    padding-block: 5px;
+  }
+  #rail {
+    margin-top: 22px;
+    top: 22px;
+  }
+  .grid {
+    max-height: calc(100dvh - 455px);
+  }
+  .diagram .frets {
+    max-width: 95px;
+  }
+  #sheet {
+    padding-top: 23px;
+  }
+}
+@media (max-width: 1210px) {
+  :root {
+    --edge: 28px;
+  }
+  .headline {
+    gap: 16px;
+  }
+  .control {
+    gap: 8px;
+  }
+  .scroll-switch > svg,
+  .mark span,
+  .filebtn span {
+    display: none;
+  }
+  #toolbar {
+    gap: 14px;
+  }
+  .mark {
+    padding: 0 4px;
+  }
+  .filebtn {
+    padding: 0;
+    width: 40px;
+  }
+  .chordbox {
+    padding: 14px;
+  }
+  .railfoot {
+    font-size: 11px;
+  }
+  .playerTools {
+    gap: 15px;
+  }
+  .vol input {
+    width: 56px;
+  }
+  #transport {
+    gap: 17px;
+    padding-inline: 20px;
+  }
+}
+@media (max-width: 1020px) {
+  #layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #library {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(330px, 90vw);
+    z-index: 10;
+    visibility: hidden;
+    transform: translateX(-104%);
+    transition: 0.18s;
+    box-shadow: 4px 0 18px #0001;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #layout.open #library {
+    visibility: visible;
+    transform: none;
+  }
+  .open #veil {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    background: #25252566;
+  }
+  .mobileHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.7px;
+    padding-top: 8px;
+  }
+  .mobileHead span {
+    background: url(./pick.svg) left center/24px no-repeat;
+    padding-left: 28px;
+  }
+  .mobileHead button {
+    margin-inline: -7px;
+  }
+  .headline {
+    padding-block: 15px 20px;
+  }
+  #transport .source {
+    width: 180px;
+  }
+  .source .cover {
+    width: 40px;
+    height: 40px;
+  }
+  .vol {
+    display: none;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .cover.album {
+    width: 96px;
+  }
+  .headline .expand {
+    display: none;
+  }
+  .focus .headline,
+  .focus #toolbar,
+  .focus .mobileHead [data-action='new'] {
+    display: none;
+  }
+  .focus .exitFocus {
+    display: inline-flex;
+  }
+  .focus .mobileHead span {
+    font-size: 0;
+    background: none;
+    padding: 0;
+  }
+  .focus .mobileHead span:after {
+    font-size: 16px;
+    content: 'Режим игры';
+  }
+  #sheet {
+    padding-top: 24px;
+  }
+  #rail {
+    margin-top: 24px;
+    top: 24px;
+  }
+}
+@media (max-width: 760px) {
+  :root {
+    --player: 112px;
+    --edge: 20px;
+  }
+  #reader {
+    display: block;
+  }
+  #rail,
+  .tools .expand,
+  .divider,
+  #toolbar .control > span,
+  .mark,
+  .scroll-switch > svg,
+  .vol,
+  .source .cover {
+    display: none;
+  }
+  .mobileChordButton {
+    display: flex;
+    width: 33px;
+    margin-left: auto;
+  }
+  #liveHint .hintExpand {
+    display: flex;
+  }
+  .mobileHead {
+    padding-top: max(6px, env(safe-area-inset-top));
+    font-size: 20px;
+  }
+  .headline {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: 12px;
+    padding-block: 12px 19px;
+  }
+  .cover.album {
+    width: 72px;
+    border-radius: 11px;
+  }
+  .heading {
+    gap: 4px;
+  }
+  h1 {
+    font-size: clamp(22px, 5vw, 29px);
+    line-height: 1.16;
+  }
+  .byline {
+    font-size: 13px;
+    gap: 7px;
+    line-height: 1.2;
+  }
+  .tag {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  .tempo {
+    font-size: 11px;
+    margin: 0;
+    gap: 5px;
+  }
+  .tempo svg {
+    width: 12px;
+  }
+  .tempo i {
+    margin: 0 2px;
+  }
+  .tools {
+    gap: 0;
+    align-items: center;
+    margin-right: -7px;
+    padding: 0;
+  }
+  .tools .iconbtn {
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+    width: 34px;
+    height: 35px;
+  }
+  #toolbar {
+    gap: 12px;
+    min-height: 56px;
+    padding-block: 8px;
+    flex-wrap: nowrap;
+  }
+  .stepper .iconbtn {
+    width: 31px;
+  }
+  .stepper .key {
+    min-width: 30px;
+    font-size: 15px;
+  }
+  .textsize button {
+    width: 36px;
+    font-size: 13px;
+  }
+  .textsize button + button {
+    font-size: 15px;
+  }
+  .scroll-switch {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #liveHint {
+    min-height: 42px;
+    gap: 9px;
+    font-size: 12px;
+  }
+  #liveHint button {
+    font-size: 15px;
+  }
+  #sheet {
+    font-size: calc(18px + var(--scale));
+    padding-block: 20px 70px;
+  }
+  #sheet h3 {
+    font-size: 11px;
+    margin: 1.65em 0 1.15em;
+  }
+  .line.hasChords {
+    margin-bottom: 0.72em;
+  }
+  .hasChords .syllable {
+    padding-top: 1.55em;
+  }
+  .chord {
+    font-size: 0.87em;
+  }
+  #transport {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: 40px 58px;
+    align-content: center;
+    gap: 0;
+    padding-inline: var(--edge);
+  }
+  #transport .source {
+    width: 100%;
+    padding-right: 7px;
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .source strong {
+    font-size: 13px;
+  }
+  .source small {
+    font-size: 11px;
+  }
+  .scrub {
+    grid-row: 1;
+    grid-column: 1/-1;
+    gap: 8px;
+  }
+  .wave {
+    height: 31px;
+  }
+  .scrub time {
+    font-size: 11px;
+  }
+  .playback {
+    gap: 3px;
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .playback .iconbtn {
+    width: 32px;
+  }
+  .playback .play {
+    width: 45px;
+    height: 45px;
+  }
+  .playerTools {
+    gap: 9px;
+    justify-content: flex-end;
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .speed {
+    font-size: 12px;
+    height: 32px;
+    min-width: 37px;
+  }
+  .filebtn {
+    height: 34px;
+    width: 34px;
+  }
+  .fieldrow {
+    gap: 8px;
+  }
+  .modalBody {
+    padding: 15px 17px 19px;
+  }
+  .modalTitle {
+    padding: 12px 14px;
+  }
+  .smallfields {
+    flex-wrap: wrap;
+  }
+  .covers {
+    width: 100%;
+    gap: 12px;
+  }
+  .smallfields label {
+    min-width: 38%;
+  }
+  .modalBody .formfoot .btn {
+    min-width: 0;
+    padding: 0 11px;
+  }
+  .picker {
+    font-size: 13px;
+  }
+}
+@media (max-width: 520px) {
+  :root {
+    --edge: 16px;
+  }
+  .scroll-switch span {
+    display: none;
+  }
+  .scroll-switch > svg {
+    display: block;
+  }
+  .tools {
+    display: grid;
+    grid-template-columns: 32px 32px;
+  }
+  .tools button[data-action='heart'] {
+    grid-column: 1/-1;
+    justify-self: end;
+  }
+  .tools button svg {
+    width: 18px;
+  }
+  #toolbar {
+    gap: 11px;
+    justify-content: space-between;
+  }
+  #toolbar .mobileChordButton {
+    margin-left: 0;
+  }
+  .headline {
+    gap: 11px;
+  }
+  .tag {
+    display: none;
+  }
+  .timeline button {
+    min-width: 58px;
+  }
+  .line {
+    line-height: 1.47;
+  }
+  .grid.full {
+    gap: 6px;
+  }
+  .modalBody input:not([type='file']) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 370px) {
+  :root {
+    --edge: 12px;
+  }
+  .headline {
+    grid-template-columns: 55px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .cover.album {
+    width: 55px;
+  }
+  #toolbar {
+    gap: 6px;
+  }
+  .textsize button {
+    width: 31px;
+  }
+  .stepper .iconbtn {
+    width: 28px;
+  }
+  .mobileChordButton {
+    width: 25px;
+  }
+  .playerTools {
+    gap: 5px;
+  }
+  .playerTools .filebtn {
+    width: 29px;
+    height: 30px;
+  }
+  .playback .iconbtn:not(.play) {
+    width: 27px;
+  }
+  .modalBody .split {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .split .picker {
+    padding: 0 6px;
+  }
+}
+@media (max-height: 790px) and (min-width: 761px) {
+  .libbottom {
+    padding-block: 6px;
+  }
+  .libbottom button {
+    height: 30px;
+  }
+  .libbottom #offline {
+    margin-top: 3px;
+  }
+  .track {
+    padding-block: 5px;
+  }
+  .tabs {
+    margin-block: 5px;
+  }
+  .tabs button {
+    padding-block: 9px;
+  }
+}
+@media (max-height: 580px) {
+  .headline {
+    padding-block: 7px;
+  }
+  .cover.album {
+    width: 54px;
+  }
+  .tempo,
+  .byline {
+    display: none;
+  }
+  #toolbar {
+    min-height: 46px;
+    padding-block: 5px;
+  }
+  .brand {
+    padding-block: 8px;
+  }
+  .libbottom {
+    padding-block: 6px;
+  }
+  .libbottom button {
+    height: 27px;
+  }
+  .libmain .add {
+    margin-bottom: 6px;
+  }
+  .tabs {
+    margin: 0;
+  }
+  #library {
+    overflow-y: auto;
+  }
+  #songs {
+    min-height: 115px;
+  }
+  .focus #head {
+    display: block;
+  }
+  .focus .mobileHead {
+    padding: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

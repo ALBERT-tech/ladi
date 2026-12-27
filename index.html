@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fcfbf8">
+<meta name="description" content="Личный песенник с аккордами и синхронным проигрыванием. Работает без интернета.">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="./pick.svg">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./app.css">
+<title>Лады · Мой песенник</title>
+</head>
+<body>
+<div id="layout">
+ <aside id="library" aria-label="Библиотека"></aside>
+ <div id="veil" data-action="library"></div>
+ <main id="stage">
+  <header id="head"></header>
+  <div id="toolbar"></div>
+  <div id="reader">
+   <div id="sheet"></div>
+   <div id="rail"></div>
+  </div>
+ </main>
+ <footer id="transport" aria-label="Проигрыватель"></footer>
+</div>
+<dialog id="modal"></dialog>
+<div id="snack" role="status" aria-live="polite"></div>
+<noscript>Для песенника нужен JavaScript.</noscript>
+<script src="./app.js" defer></script>
+</body></html>
