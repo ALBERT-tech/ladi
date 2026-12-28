@@ -585,10 +585,21 @@ h1 {
   max-width: 100%;
   min-width: 2.1em;
 }
+.syllable[data-label]::before {
+  content: attr(data-label);
+  display: block;
+  visibility: hidden;
+  height: 0;
+  white-space: nowrap;
+  font-size: 0.87em;
+  font-weight: 800;
+  padding-right: 1.12em;
+}
 .syllable:not(:has(.chord)) {
   min-width: 0;
 }
 .chord {
+  white-space: nowrap;
   position: absolute;
   top: 0;
   left: -0.06em;

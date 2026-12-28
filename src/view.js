@@ -9,13 +9,13 @@ export function side() {
   $('#library').innerHTML =
     `<div class="brand"><img src="./pick.svg" alt="">Лады${button('library', 'PanelLeftClose', 'Свернуть библиотеку', 'quiet', 21)}</div>
  <div class="libmain">
- ${button('new', 'Plus', 'Добавить песню', 'primary add', 20, true)}
- <div class="search">${icon('Search', 18)}<input type="search" id="search" aria-label="Поиск песен" placeholder="Поиск по песням"></div>
+ <div class="finderBar">${button('findSongs', 'Search', 'Найти песню', 'primary add', 20, true)}${button('new', 'Plus', 'Добавить песню', 'newBlank', 21)}</div>
+ <div class="search">${icon('Search', 18)}<input type="search" id="search" aria-label="Поиск песен" placeholder="В моём песеннике"></div>
  <div class="tabs"><button class="selected" data-action="all">Все песни <small id="count"></small></button><button data-action="favs">${icon('Heart', 16)} Избранное</button></div>
  </div>
  <div id="songs"></div>
  <div class="libbottom">
- <button class="btn flat catalogBtn" data-action="catalog">${icon('ListMusic', 20)}<span>Каталог разметки</span><small>200</small></button>
+ <button class="btn flat catalogBtn" data-action="catalog">${icon('ListMusic', 20)}<span>Beatles и Queen</span><small>200</small></button>
  ${button('backup', 'HardDriveDownload', 'Данные и копии', 'flat', 20, true)}
  ${button('help', 'CircleHelp', 'Как пользоваться', 'flat', 20, true)}
  <button id="offline" data-action="backup">${icon('CloudOff', 17)}Проверяю офлайн-доступ</button>
@@ -40,7 +40,7 @@ export function list(songs, active, fav) {
       .join('') ||
     '<p class="empty">' +
       (q
-        ? 'Ничего не найдено'
+        ? 'В песеннике совпадений нет. <button data-action="findSongs">Найти на сайтах →</button>'
         : fav
           ? 'Нажмите на сердечко у песни, чтобы добавить её сюда.'
           : 'Добавьте первую песню') +
@@ -52,7 +52,7 @@ export function header(s) {
  <div class="headline">${button('library', 'PanelLeftOpen', 'Показать библиотеку', 'unfold')} ${cover(s, 'album')}
  <div class="heading"><div class="byline">${esc(s.artist || 'Моя песня')}${s.demo ? '<span class="tag">Демо</span>' : ''}</div>
  <h1>${esc(s.title)}</h1>
- <button class="tempo" data-action="edit">${icon('Music2', 16)} ${s.lab ? 'LAB' : s.bpm + ' BPM'} <i></i>${s.audioName ? 'Запись' : s.lab ? 'По разметке' : 'Гитара'}</button></div>
+ <button class="tempo" data-action="edit">${icon('Music2', 16)} ${s.lab ? 'LAB' : s.lineSync ? 'LRC' : s.bpm + ' BPM'} <i></i>${s.audioName ? 'Запись' : s.lab ? 'По разметке' : 'Гитара'}</button></div>
  <div class="tools">${button('heart', 'Heart', s.fav ? 'Убрать из избранного' : 'В избранное', s.fav ? 'loved' : '', 21)}
  ${button('edit', 'Pencil', 'Изменить песню')}
  ${button('focus', 'Maximize2', 'Режим игры', 'expand')}
@@ -71,17 +71,19 @@ export function toolbar(s, auto) {
 export function lyrics(s, score, timeline) {
   let body = '',
     verse = 0;
-  for (const row of score.rows) {
+  for (const [index, row] of score.rows.entries()) {
     if (row.label !== undefined) {
       body += '<h3>' + esc(row.label) + '</h3>';
       continue;
     }
     const has = row.parts.some((p) => p.chord);
-    body += '<div class="line ' + (has ? 'hasChords' : '') + '">';
+    body += '<div data-row="' + index + '" class="line ' + (has ? 'hasChords' : '') + '">';
     for (const p of row.parts) {
       const label = p.chord ? shift(p.chord, s.shift) : '';
       body +=
-        '<span class="syllable">' +
+        '<span class="syllable"' +
+        (label ? ' data-label="' + esc(label) + '"' : '') +
+        '>' +
         (p.chord
           ? '<button class="chord" data-at="' +
             p.i +
@@ -103,7 +105,22 @@ export function lyrics(s, score, timeline) {
     hints.push('Разметка Isophonics. Прикрепите свою запись для игры под оригинал.');
   if (s.audioName && s.shift)
     hints.push('Тональность записи не меняется. Нажмите на тональность, чтобы сбросить сдвиг.');
-  if (s.audioName && !timeline.exact) hints.push('Запись без меток. Добавьте LAB для подсказок в такт.');
+  if (s.cueMap && s.lab && !s.audioName)
+    hints.push('Таймкоды аккордов · ' + formatTime(s.referenceSeconds) + '. Прикрепить запись');
+  if (s.practice && !s.audioName)
+    hints.push('Учебная партия по тактам. Синхронизация с оригиналом не задана.');
+  if (s.audioName && !timeline.exact)
+    hints.push(
+      s.lineSync
+        ? 'Подсветка по строкам LRCLIB · ' +
+            formatTime(s.lineSync.duration) +
+            ' · ' +
+            s.lineSync.points.length +
+            ' совпадений'
+        : 'Запись без меток. Настроить синхронизацию',
+    );
+  if (s.lineSync && !s.audioName && !s.lab)
+    hints.push('Метки строк · ' + formatTime(s.lineSync.duration) + '. Прикрепить запись');
   if (s.lab && !timeline.matched && verse)
     hints.push('Подсказки идут по LAB. Порядок аккордов в тексте отличается.');
   if (!verse && timeline.events.length)
@@ -126,7 +143,7 @@ export function lyrics(s, score, timeline) {
   $('#sheet').innerHTML =
     (hints.length
       ? '<button class="note" data-action="' +
-        (s.sourcePath && !s.audioName ? 'audio' : 'sync') +
+        ((s.sourcePath || s.lineSync || s.cueMap) && !s.audioName ? 'audio' : 'sync') +
         '">' +
         icon('Info', 17) +
         esc(hints.join(' ')) +

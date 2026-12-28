@@ -263,13 +263,29 @@ export function timing(song, score, duration = 0) {
   if (song.lab) {
     events = parseLab(song.lab);
     exact = true;
+    if (
+      Array.isArray(song.cueMap) &&
+      song.cueMap.length === events.length &&
+      events.every((e, i) => {
+        const ix = song.cueMap[i];
+        return Number.isInteger(ix) && score.chords[ix] && comparable(e.chord, score.chords[ix].chord);
+      })
+    )
+      return { events: events.map((e, i) => ({ ...e, i: song.cueMap[i] })), matched: true, exact };
     matched =
       events.length === score.chords.length &&
       events.every((e, i) => comparable(e.chord, score.chords[i].chord));
   } else {
     const c = score.chords;
     exact = !!c.length && c.every((e, i) => Number.isFinite(e.time) && (!i || e.time > c[i - 1].time));
-    if (!song.audioName || exact)
+    if (!song.audioName && !exact && song.practice?.length === c.length) {
+      let end = 0;
+      events = c.map((e, i) => {
+        const start = end;
+        end += beat * song.practice[i];
+        return { start, end, chord: e.chord };
+      });
+    } else if (!song.audioName || exact)
       events = c.map((e, i) => ({
         start: exact ? e.time : i * 4 * beat,
         end: exact ? (c[i + 1]?.time ?? (duration || e.time + 4 * beat)) : (i + 1) * 4 * beat,

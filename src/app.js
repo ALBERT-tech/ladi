@@ -1,3 +1,4 @@
+import { lineOnly } from './sync-lines.js';
 import { chart, shift, shapes, timing, at, formatTime } from './music.js';
 import { player, strum, wake } from './sound.js';
 import { icon, diagram, esc } from './art.js';
@@ -93,7 +94,7 @@ async function cacheApp() {
     $('#offline').innerHTML = icon('Download', 18) + 'Сохранить новый HTML';
     $('#offline').dataset.action = 'portable';
     $('#offline').classList.add('ready');
-    $('.libbottom .flat span').textContent = 'Копии · режим файла';
+    $('.libbottom [data-action=backup] span').textContent = 'Копии · режим файла';
     return;
   }
   try {
@@ -157,6 +158,13 @@ async function select(song, position = 0, resume = false) {
     timeline = timing(s, score, player.total);
     if (position) player.seek(position);
     paint();
+    const ref = s.referenceSeconds || s.lineSync?.duration;
+    if (ref && Math.abs(ref - player.total) > 4)
+      toast(
+        'Длина записи отличается от разметки на ' +
+          Math.round(Math.abs(ref - player.total)) +
+          ' с. Проверьте версию песни.',
+      );
     if (resume) togglePlay().catch(report);
   };
   player.setSong(s, timeline.events, blob);
@@ -217,13 +225,16 @@ function paint() {
     wave(p, timeline.events, total, !!s.audioName);
     lastDraw = coord;
   }
-  const now = at(timeline.events, t - (s.audioName ? s.offset : 0));
+  const lines = lineOnly(s, score);
+  const now = at(lines ? s.lineSync.points : timeline.events, t - (s.audioName ? s.offset : 0));
   if (now !== active) {
     active = now;
     highlight(t, now);
   }
 }
 function highlight(t, now) {
+  const lines = lineOnly(s, score),
+    line = lines ? s.lineSync.points[now] : null;
   const events = timeline.events,
     e = events[now],
     next =
@@ -231,7 +242,11 @@ function highlight(t, now) {
         ? events[now + 1]
         : events.find((k) => k.start > t - (s.audioName ? s.offset : 0));
   const current = e ? shift(e.chord, s.shift) : '';
-  all('.chord.live,.timeline .live,.diagram.live,.line.live').forEach((x) => x.classList.remove('live'));
+  all('.chord.live,.timeline .live,.diagram.live,.line.live,.line.kara').forEach((x) =>
+    x.classList.remove('live', 'kara'),
+  );
+  const lineEl = line ? $('[data-row="' + line.row + '"]') : null;
+  if (lineEl) lineEl.classList.add('kara', 'live');
   const el = e?.i != null ? $('[data-at="' + e.i + '"]') : null;
   if (el) {
     el.classList.add('live');
@@ -248,7 +263,7 @@ function highlight(t, now) {
       grid.scrollTop = card.offsetTop;
   }
   const rd = $('#reader'),
-    target = el || $('[data-cue="' + now + '"]');
+    target = lineEl || el || $('[data-cue="' + now + '"]');
   if (auto && target && player.playing && lastRow !== (el?.parentElement || target)) {
     const y = target.getBoundingClientRect().top - rd.getBoundingClientRect().top;
     if (y > rd.clientHeight * 0.56 || y < 8)
@@ -308,7 +323,7 @@ function seek(t) {
   paint();
 }
 function skip(dir) {
-  const events = timeline.events,
+  const events = lineOnly(s, score) ? s.lineSync.points : timeline.events,
     off = s.audioName ? s.offset : 0;
   const t = player.time() - off;
   const e =
@@ -490,6 +505,10 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (modal.open) return;
+  if (e.key === 'Enter' && e.target.id === 'search') {
+    ui.findSongs();
+    return;
+  }
   if (e.key === 'Escape') {
     layout.classList.remove('open');
     if (mode) actions.focus();
@@ -538,6 +557,10 @@ async function init() {
   songs = await openDB();
   cacheApp();
   await select(songs.find((x) => x.id === recall('last')) || songs[0]);
+  if (location.hash === '#rock') {
+    ui.findSongs();
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   if (portable) toast('Режим файла. Чтобы сохранить изменения, скачайте новый HTML из меню библиотеки.');
 }
 init().catch((err) => {

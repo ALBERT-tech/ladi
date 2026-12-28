@@ -1,3 +1,4 @@
+import { finder, sourceNote } from './finder.js';
 import { icon, esc, cover } from './art.js';
 import { button, $, all } from './view.js';
 import { metadata, chart, shift, isChord, parseLab, formatTime } from './music.js';
@@ -151,7 +152,7 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
         };
     show(
       edit ? 'Изменить песню' : 'Добавить песню',
-      `${edit ? '' : '<button class="catalogShortcut" type="button" data-action="catalog">' + icon('ListMusic') + 'Найти песню с разметкой ' + icon('ChevronRight', 16) + '</button>'}<form id="editForm">
+      `${edit ? '' : '<button class="catalogShortcut" type="button" data-action="findSongs">' + icon('ListMusic') + 'Поиск по сайтам и разметкам ' + icon('ChevronRight', 16) + '</button>'}<form id="editForm">
    <div class="fieldrow"><label>Название<input id="title" maxlength="150" placeholder="Название песни" required value="${esc(base.title)}"></label><label>Исполнитель<input maxlength="150" id="artist" value="${esc(base.artist)}" placeholder="Имя или группа"></label></div>
    <div class="fieldrow smallfields"><label>Тональность<input id="key" maxlength="10" placeholder="Авто" value="${base.noKey ? '' : esc(base.key)}"></label><label>Темп, BPM<input id="bpm" required min="30" max="250" type="number" value="${base.bpm}"></label>
    <div class="covers">${[0, 1, 2, 3, 4].map((coverIndex) => '<button type="button" aria-label="Обложка ' + (coverIndex + 1) + '" data-cover="' + coverIndex + '" class="' + (base.cover === coverIndex ? 'picked' : '') + '">' + cover({ cover: coverIndex }) + '</button>').join('')}</div></div>
@@ -206,6 +207,10 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
           throw Error('Нужны возрастающие метки [мин:сек] перед каждым аккордом.');
         await commit({
           ...base,
+          lineSync: body === base.body ? base.lineSync : undefined,
+          practice: body === base.body ? base.practice : undefined,
+          cueMap: lab === base.lab ? base.cueMap : undefined,
+          referenceSeconds: lab === base.lab ? base.referenceSeconds : undefined,
           id: base.id || crypto.randomUUID(),
           created: base.created ?? (edit ? 0 : Date.now()),
           demo: false,
@@ -235,10 +240,10 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
       'Аудиозапись',
       `<p><b>${esc(s.title)}</b></p>
   <div class="panel">${icon(s.audioName ? 'FileMusic' : 'Guitar', 22)}<div><b>${esc(s.audioName || 'Гитарная партия')}</b><p>${s.audioName ? 'Ваша запись' : 'Учебный аккомпанемент по аккордам'}</p></div></div>
-  <p>Выберите свою запись. Файл останется на устройстве и будет доступен без интернета.</p>
+  <p>${s.referenceSeconds ? 'Длительность версии с метками — ' + formatTime(s.referenceSeconds) + '. ' : s.lineSync ? 'Метки строк для записи ' + formatTime(s.lineSync.duration) + '. ' : ''}Выберите свою запись. Файл останется на устройстве и будет доступен без интернета.</p>
   ${upload('audioInput', 'audio/*,.mp3,.m4a,.wav,.ogg', s.audioName ? 'Заменить аудио' : 'Прикрепить аудио')}
   ${action('sync', 'Timer', 'Настроить разметку')}
-  ${s.audioName ? action('dropAudio', 'Trash2', 'Удалить запись') : '<p class="muted">Для подсказок в такт оригиналу добавьте LAB или расставьте метки под запись. Без меток текст можно листать вручную.</p>'}`,
+  ${s.audioName ? action('dropAudio', 'Trash2', 'Удалить запись') : '<p class="muted">Для песни без меток можно добавить LAB или расставить метки под запись.</p>'}`,
     );
     onFile('audioInput', async (file) => {
       if (!file.size || file.size > 200 * 1024 * 1024) throw Error('Выберите непустую запись до 200 МБ');
@@ -277,6 +282,7 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
       `<form id="timeForm">
    <div class="panel">${icon('Timer', 23)}<div id="syncSummary"></div></div>
    ${s.audioName && get().score.chords.length && player.ready ? action('tap', 'MousePointerClick', 'Расставить метки под запись') : ''}
+   ${!s.lab && !s.practice && s.body && !get().score.chords.some((c) => Number.isFinite(c.time)) ? action('lineFinder', 'ListMusic', s.lineSync ? 'Метки строк · ' + s.lineSync.points.length + ' совпадений' : 'Найти метки строк в LRCLIB') : ''}
    <p>В файле LAB указано, когда начинается и заканчивается каждый аккорд. Выберите разметку именно для своей версии записи.</p>
    ${upload('timeFile', '.lab,.txt', 'Импортировать LAB')}
    <button id="clearLab" class="danger textLink" type="button">Убрать разметку LAB</button>
@@ -321,7 +327,18 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
     $('#timeForm').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await commit({ ...s, lab, labName, offset: +$('#offset').value }, undefined, true);
+        await commit(
+          {
+            ...s,
+            lab,
+            labName,
+            cueMap: lab === s.lab ? s.cueMap : undefined,
+            referenceSeconds: lab === s.lab ? s.referenceSeconds : undefined,
+            offset: +$('#offset').value,
+          },
+          undefined,
+          true,
+        );
         toast('Разметка сохранена');
       } catch (err) {
         report(err);
@@ -397,7 +414,14 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
         const lab = marks
           .map((x, i) => [x, marks[i + 1] ?? +player.total.toFixed(3), chords[i].chord].join(' '))
           .join('\n');
-        await commit({ ...s, lab, labName: 'Моя разметка.lab', offset: 0 });
+        await commit({
+          ...s,
+          lab,
+          cueMap: undefined,
+          referenceSeconds: undefined,
+          labName: 'Моя разметка.lab',
+          offset: 0,
+        });
         toast('Все метки сохранены');
       } catch (err) {
         save.disabled = false;
@@ -437,7 +461,7 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
     show(
       'Данные и копии',
       `<div class="panel">${icon('HardDrive', 22)}<div><b>${portable ? 'Офлайн-файл' : 'В этом браузере'}</b><p>Песен — ${songs.length} · Записей — ${songs.filter((x) => x.audioName).length}</p><p>${offline ? 'Приложение доступно офлайн' : 'Офлайн-копия приложения не подтверждена'}</p></div></div>
-  <p>Копия включает песни, настройки, разметку и аудио. Сохраните её перед очисткой браузера или переносом на другой телефон.</p>
+  ${location.hostname === '127.0.0.1' && location.port === '4180' ? '<details class="migration"><summary>Перенести песни из версии 0.1</summary><p>Откройте ' + link('http://127.0.0.1:4178/', 'прежнюю библиотеку') + ' в том же браузере. Если она недоступна, запустите в папке проекта команду <code>node server.mjs --previous</code>. В «Данные и копии» скачайте ZIP и выберите здесь «Восстановить из ZIP».</p></details>' : ''}<p>Копия включает песни, настройки, разметку и аудио. Сохраните её перед очисткой браузера или переносом на другой телефон.</p>
   ${action('portable', 'Smartphone', 'Скачать песенник в HTML')}
   <p class="muted" style="margin:0 0 15px">Этот файл открывается в браузере без интернета. После изменений в файле скачайте его заново. Лимит записей для HTML — 125 МБ.</p>
   ${action('exportAll', 'Download', 'Скачать ZIP-копию')}
@@ -456,15 +480,16 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
   function help() {
     show(
       'Игра с песенником',
-      `<h3>1. Добавьте песню</h3><p>Вставьте свой подбор или откройте файл ChordPro, TXT или LAB. Подборы можно искать на ${link('https://mychords.net/ru/', 'MyChords')}, ${link('https://amdm.ru/', 'AmDm')} и ${link('https://www.ultimate-guitar.com/', 'Ultimate Guitar')}.</p>
+      `<h3>Поиск песен</h3><p>Откройте «Найти песню». Без запроса там показаны песни с готовыми таймкодами аккордов. При вводе текста работает индекс ссылок. Кнопка «Найти» дополнительно запрашивает MyChords и Аккордус в локальной версии. В разметке можно найти метки строк LRCLIB по названию и исполнителю.</p><h3>1. Добавьте песню</h3><p>Вставьте свой подбор или откройте файл ChordPro, TXT или LAB. Подборы можно искать на ${link('https://mychords.net/ru/', 'MyChords')}, ${link('https://amdm.ru/', 'AmDm')} и ${link('https://www.ultimate-guitar.com/', 'Ultimate Guitar')}.</p>
   <h3>2. Разберите аккорды</h3><p>Нажмите на аккорд в тексте, чтобы увидеть аппликатуры и послушать их. Кнопки − и + меняют тональность, нажатие на название тональности возвращает исходную.</p>
   <h3>3. Играйте под запись</h3><p>Внизу нажмите «Моё аудио» и выберите локальный файл. В разделе «Разметка» добавьте LAB или отметьте аккорды под запись. Автопрокрутка следует за разметкой при воспроизведении.</p>
   <p>Без аудио играется учебный гитарный бой. По умолчанию на аккорд приходится 4 доли. Сложные аккорды без схемы пропускаются. Это упрощённые учебные варианты.</p>
   <p>Пробел — воспроизведение и пауза. Стрелки ← и → — переход по аккордам. Если нет меток, переход на 5 секунд.</p>
-  ${action('backup', 'HardDriveDownload', 'Данные и копии')}<p class="muted">Лады 0.1 · ${portable ? 'Переносной файл' : link('./licenses.txt', 'Лицензии библиотек')}</p>`,
+  ${action('backup', 'HardDriveDownload', 'Данные и копии')}<p class="muted">Лады 0.2 · ${portable ? 'Переносной файл' : link('./licenses.txt', 'Лицензии библиотек')}</p>`,
     );
   }
   return {
+    ...finder({ get, show, close, select, commit, toast, report }),
     catalog,
     new: () => editor(false),
     edit: () => editor(true),
@@ -476,7 +501,8 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
     more: () =>
       show(
         'Действия с песней',
-        action('audio', 'FileMusic', 'Моё аудио') +
+        sourceNote(get().s) +
+          action('audio', 'FileMusic', 'Моё аудио') +
           action('sync', 'Timer', 'Разметка аккордов') +
           (get().s.lab ? action('exportLab', 'Timer', 'Скачать разметку LAB') : '') +
           (get().score.rows.length ? action('downloadSong', 'FileDown', 'Скачать ChordPro') : '') +

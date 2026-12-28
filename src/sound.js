@@ -132,6 +132,7 @@ export const player = {
   async play() {
     if (!this.ready || this.playing) return;
     if (this.time() >= this.total - 0.03) this.seek(0);
+    if (!this.url && !this.seconds && this.backing[0]?.t > 2) this.seconds = this.backing[0].t;
     if (this.url) {
       await audio.play();
       this.playing = !audio.paused;

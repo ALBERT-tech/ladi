@@ -133,6 +133,31 @@ export function validate(s) {
   }
   if (s.audioName && typeof s.audioName !== 'string') throw Error('Неизвестный тип записи');
   const score = chart(s.body);
+  if (
+    s.practice &&
+    (!Array.isArray(s.practice) ||
+      s.practice.length !== score.chords.length ||
+      !s.practice.every((t) => Number.isFinite(t) && t > 0 && t < 32))
+  )
+    throw Error('Повреждены длительности тактов');
+  if (s.lineSync) {
+    const p = s.lineSync.points;
+    if (
+      !Array.isArray(p) ||
+      p.length > 1600 ||
+      !p.every(
+        (e, i) =>
+          Number.isFinite(e.start) &&
+          Number.isFinite(e.end) &&
+          e.start >= 0 &&
+          e.end > e.start &&
+          (!i || e.start >= p[i - 1].start) &&
+          Number.isInteger(e.row) &&
+          score.rows[e.row]?.parts,
+      )
+    )
+      throw Error('Повреждены метки строк');
+  }
   if (!score.rows.length && !s.lab) throw Error('Вставьте текст или добавьте разметку');
   if (score.chords.length > 4000) throw Error('Слишком много аккордов');
   return s;
