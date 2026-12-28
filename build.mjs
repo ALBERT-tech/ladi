@@ -25,7 +25,9 @@ writeFileSync(
   'dist/licenses.txt',
   [fonts, '@tombatossals/chords-db', 'fflate', 'lucide']
     .map((x) => x + '\n' + read('node_modules/' + x + '/LICENSE'))
-    .join('\n\n'),
+    .join('\n\n') +
+    '\n\n' +
+    read('SOURCES.md'),
 );
 const pick = read('pick.svg');
 for (const [size, name] of [

@@ -557,10 +557,14 @@ async function init() {
   songs = await openDB();
   cacheApp();
   await select(songs.find((x) => x.id === recall('last')) || songs[0]);
-  if (location.hash === '#rock') {
-    ui.findSongs();
+  const openCatalogLink = () => {
+    if (!['#rock', '#songs', '#choco'].includes(location.hash) || portable) return;
+    if (modal.open && !$('#siteForm')) return;
+    ui.findSongs(location.hash === '#rock' ? 'timed' : location.hash === '#choco' ? 'choco' : 'plain');
     history.replaceState(null, '', location.pathname + location.search);
-  }
+  };
+  openCatalogLink();
+  window.addEventListener('hashchange', openCatalogLink);
   if (portable) toast('Режим файла. Чтобы сохранить изменения, скачайте новый HTML из меню библиотеки.');
 }
 init().catch((err) => {

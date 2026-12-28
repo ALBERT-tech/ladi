@@ -10,9 +10,16 @@ const id = 'кино/группа-крови';
 test('Поиск по названию, исполнителю, сокращению и старому написанию', () => {
   assert.ok(stats.size >= 30000);
   assert.equal(searchLocal('').length, 9);
-  assert.equal(searchLocal('Цой Группа крови')[0].id, id);
-  assert.equal(searchLocal('КиШ проклятый старый дом')[0].id, 'король-и-шут/проклятый-старый-дом');
-  assert.equal(searchLocal('звёзда по имени солнце кино')[0].id, 'кино/звезда-по-имени-солнце');
+  assert.equal(searchLocal('Цой Группа крови')[0].id, 'К/Кино/Группа крови');
+  assert.equal(searchLocal('Цой Группа крови').find((r) => r.provider === 'ig').id, id);
+  assert.equal(
+    searchLocal('КиШ проклятый старый дом').find((r) => r.provider === 'ig').id,
+    'король-и-шут/проклятый-старый-дом',
+  );
+  assert.equal(
+    searchLocal('звёзда по имени солнце кино').find((r) => r.provider === 'ig').id,
+    'кино/звезда-по-имени-солнце',
+  );
   assert.equal(searchLocal('zzzzнебылица').length, 0);
 });
 test('Адреса песен принимаются только у известных источников', () => {

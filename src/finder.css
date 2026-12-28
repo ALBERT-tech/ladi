@@ -1,3 +1,129 @@
+.mobileHead .topFind {
+  color: var(--accent);
+  height: 34px;
+  background: var(--light);
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 4px;
+}
+.mobileHead .topFind span {
+  background: none;
+  padding: 0;
+}
+.focus .mobileHead .topFind {
+  display: none;
+}
+#kinds {
+  display: flex;
+  padding: 4px;
+  background: #f4f3ef;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  gap: 3px;
+}
+#kinds button {
+  flex: 1;
+  padding: 8px 4px;
+  border-radius: 9px;
+  font-size: 14px;
+  color: #68635e;
+}
+#kinds button[aria-pressed='true'] {
+  color: #a63617;
+  background: white;
+  font-weight: 750;
+  box-shadow: 0 1px 5px #50311713;
+}
+.marker.plain {
+  background: #fff0e5;
+  color: #aa391e;
+}
+.plainOptions {
+  margin: 10px 0;
+}
+.plainOptions select {
+  padding: 10px 12px;
+  width: 100%;
+  font-size: 14px;
+  border: 1px solid #ded9d4;
+  background: white;
+  border-radius: 9px;
+  color: #463831;
+}
+.sampleSheet {
+  margin-top: 16px;
+  border-top: 1px solid #efebe8;
+  max-height: 42dvh;
+  overflow: auto;
+  line-height: 1.55;
+  font-size: 18px;
+  padding: 18px 5px 15px;
+}
+.sampleSheet h3 {
+  margin: 12px 0;
+  color: #7a726a;
+  font-size: 13px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.sampleSheet .chord {
+  cursor: default;
+}
+.preview:has(.sampleSheet) .marker {
+  display: none;
+}
+.preview:has(.sampleSheet) .addSongActions {
+  align-items: center;
+  gap: 7px;
+}
+.preview:has(.sampleSheet) #importLRC {
+  font-size: 12px;
+  padding: 0 5px;
+  color: #99401d;
+  background: transparent;
+}
+@media (max-width: 600px) {
+  .preview:has(.sampleSheet) #importLRC {
+    display: none;
+  }
+  .preview:has(.sampleSheet) .sampleSheet {
+    font-size: 16px;
+  }
+  .preview:has(.sampleSheet) h2 {
+    font-size: 21px;
+    margin-top: 8px;
+  }
+  .preview:has(.sampleSheet) p {
+    font-size: 13px;
+    margin: 2px 0 8px;
+  }
+  .mobileHead .topFind span {
+    display: none;
+  }
+}
+.quickSearch[hidden],
+#timingTabs:empty {
+  display: none;
+}
+#timingTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+#timingTabs button {
+  color: #565550;
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: #f6f5f2;
+  font-size: 12px;
+}
+#timingTabs button.on {
+  background: var(--light);
+  color: #ab3818;
+  font-weight: 770;
+}
 .finderBar {
   display: flex;
   align-items: flex-start;

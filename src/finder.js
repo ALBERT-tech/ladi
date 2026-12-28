@@ -1,6 +1,8 @@
 import { icon, esc } from './art.js';
-import { button, $, all } from './view.js';
-import { normalizeQuery, rank, stats, sourceURL, names, searchLocal } from './directory.js';
+import { recordings, practiceClips, recording, midiClip } from './choco.js';
+import { arrangements } from './plain.js';
+import { button, $, all, textRows } from './view.js';
+import { archiveURL, normalizeQuery, rank, stats, sourceURL, names, searchLocal } from './directory.js';
 import { tracks, timedURL } from './timed.js';
 import { chart, formatTime, parseLab } from './music.js';
 import { matchLines, study } from './sync-lines.js';
@@ -87,7 +89,8 @@ export function sourceNote(s) {
 }
 
 export function finder({ get, show, close, select, commit, toast, report }) {
-  function search(state = null) {
+  function search(state = null, initial = 'plain') {
+    let mode = state?.mode || initial;
     let rows = [],
       online = {},
       generation = 0,
@@ -97,11 +100,12 @@ export function finder({ get, show, close, select, commit, toast, report }) {
     const init = state?.q ?? $('#search').value;
     show(
       'Найти песню',
-      `<form id="siteForm"><div class="search">${icon('Search', 19)}<input id="webq" type="search" maxlength="110" autocomplete="off" placeholder="Группа или песня" value="${esc(init)}" aria-label="Поиск по сайтам"></div>
+      `<div id="kinds"></div><form id="siteForm"><div class="search">${icon('Search', 19)}<input id="webq" type="search" maxlength="110" autocomplete="off" placeholder="Группа или песня" value="${esc(init)}" aria-label="Поиск по сайтам"></div>
   <button class="btn primary" type="submit">Найти</button></form>
+  <div id="timingTabs"></div>
   <div class="quickSearch">${['Кино', 'ДДТ', 'Сплин', 'Король и Шут', 'Ария', 'Земфира'].map((a) => '<button data-quick="' + a + '">' + a + '</button>').join('')}</div>
   <div id="sources"></div><div id="remoteLinks" aria-live="polite"></div><div id="matches"></div>
-  <div class="webFoot"><small>Индекс «Играй сразу» · ${count(stats.size)} ссылок · ${stats.date.split('-').reverse().join('.')}</small><button data-action="catalog">The Beatles и Queen →</button></div>`,
+  <div class="webFoot"><small id="sourceFoot"></small><button data-action="catalog">The Beatles и Queen →</button></div>`,
       true,
     );
     const input = $('#webq'),
@@ -111,24 +115,100 @@ export function finder({ get, show, close, select, commit, toast, report }) {
     const current = () => input.value.trim();
     function visible() {
       if (!current()) return rows;
+      if (mode !== 'plain')
+        return rows.filter((r) => r.provider === 'choco' || r.provider === 'midi' || tracks[r.id]);
       const remote = Object.values(online).flatMap((o) => o.hits || []);
       return [...rows, ...remote].sort(
         (a, b) => (b.rank || 0) - (a.rank || 0) || Number(!!tracks[b.id]) - Number(!!tracks[a.id]),
       );
     }
     function draw() {
+      $('#kinds').innerHTML = [
+        ['plain', 'Текст и аккорды'],
+        ['timed', 'Таймкоды'],
+      ]
+        .map(
+          ([m, title]) =>
+            '<button type="button" data-kind="' +
+            m +
+            '" aria-pressed="' +
+            (m === 'plain' ? mode === 'plain' : mode !== 'plain') +
+            '">' +
+            title +
+            '</button>',
+        )
+        .join('');
       const data = visible();
+      $('#sourceFoot').textContent =
+        mode === 'plain'
+          ? 'Песенник · ' + count(stats.plain) + ' подборов'
+          : mode === 'midi'
+            ? 'LMD Chords · учебные версии'
+            : mode === 'timed'
+              ? 'Играй сразу · 9 песен'
+              : 'ChoCo · v1.0.0';
+      $('.quickSearch').hidden = mode !== 'plain';
+      $('#timingTabs').innerHTML =
+        mode === 'plain'
+          ? ''
+          : [
+              ['choco', 'ChoCo', recordings.length],
+              ['timed', 'Русский рок', Object.keys(tracks).length],
+              ['midi', 'Учебные MIDI', practiceClips.length],
+            ]
+              .map(
+                ([m, title, n]) =>
+                  '<button type="button" class="' +
+                  (mode === m && !current() ? 'on' : '') +
+                  '" data-mode="' +
+                  m +
+                  '">' +
+                  title +
+                  ' ' +
+                  count(n) +
+                  '</button>',
+              )
+              .join('');
       const q = current();
       const countHits = (p) => data.filter((r) => r.provider === p).length;
       if (!q) {
-        providers.innerHTML =
-          '<div class="readyTitle">' +
-          icon('AudioLines', 19) +
-          'С таймкодами аккордов <b>' +
-          rows.length +
-          '</b></div>';
-        links.innerHTML =
-          '<p class="caption">Русский рок · метки сверены с подбором. Аудио добавляется отдельно.</p>';
+        if (mode === 'plain') {
+          providers.innerHTML =
+            '<div class="readyTitle">' +
+            icon('FileMusic', 18) +
+            'Текст и аккорды <b>' +
+            count(stats.plain) +
+            '</b></div>';
+          links.innerHTML =
+            '<p class="caption">Откройте песню, чтобы увидеть слова и аккорды. Для игры без сети нажмите «В песенник».</p>';
+        } else if (mode === 'midi' || mode === 'choco') {
+          providers.innerHTML =
+            '<div class="readyTitle">' +
+            icon('AudioLines', 19) +
+            (mode === 'midi' ? 'Учебные партии' : 'Таймкоды аккордов') +
+            ' <b>' +
+            count(rows.length) +
+            '</b></div>';
+          links.innerHTML =
+            '<p class="caption">' +
+            (mode === 'midi'
+              ? 'Время взято из MIDI. Темп и структура могут отличаться от оригинала.'
+              : 'Аккорды по секундам из ChoCo. Файлы уже доступны офлайн. Слова и запись добавляются отдельно.') +
+            '</p>';
+        } else {
+          providers.innerHTML =
+            '<div class="readyTitle">' +
+            icon('AudioLines', 19) +
+            'С таймкодами аккордов <b>' +
+            rows.length +
+            '</b></div>';
+          links.innerHTML =
+            '<p class="caption">Русский рок · ' +
+            (localAPI
+              ? 'метки сверены с подбором. Аудио добавляется отдельно.'
+              : 'версия с метками переносится с компьютера через ZIP. Обычные подборы открываются здесь.') +
+            '</p>';
+        }
       } else {
         const source = (p) => {
           const r = online[p],
@@ -151,7 +231,13 @@ export function finder({ get, show, close, select, commit, toast, report }) {
         };
         providers.innerHTML =
           '<div class="filters">' +
-          ['all', 'ig', 'band', ...Object.keys(online)].map(source).join('') +
+          (mode === 'plain'
+            ? ['all', 'plain', 'ig', 'choco', 'midi', 'band', ...Object.keys(online)]
+            : ['all', 'choco', 'ig', 'midi']
+          )
+            .filter((p) => p === 'all' || countHits(p) || online[p])
+            .map(source)
+            .join('') +
           '</div>';
         const messages = Object.entries(online)
           .filter(([, v]) => v.error || v.skipped || (v.artistOnly && !v.hits?.length))
@@ -192,16 +278,18 @@ export function finder({ get, show, close, select, commit, toast, report }) {
           )
           .join('   /   ');
         links.innerHTML =
-          messages +
-          (checks ? '<div class="checks">' + esc(checks) + '</div>' : '') +
-          '<div class="externalLinks">На сайтах ' +
-          urls.map(([u, t]) => ext(u, t)).join(' ') +
-          '</div>' +
-          (!localAPI
-            ? '<p class="caption">Здесь доступен поиск по индексу. Для импорта с сайтов откройте «Лады.cmd» на ПК.</p>'
-            : !started
-              ? '<p class="caption">«Найти» отправит запрос в MyChords и Аккордус. Пока показан локальный индекс.</p>'
-              : '');
+          mode !== 'plain'
+            ? '<p class="caption">В результатах только разметки с указанием времени.</p>'
+            : messages +
+              (checks ? '<div class="checks">' + esc(checks) + '</div>' : '') +
+              '<div class="externalLinks">На сайтах ' +
+              urls.map(([u, t]) => ext(u, t)).join(' ') +
+              '</div>' +
+              (!localAPI
+                ? '<p class="caption">Подборы «Песенника» открываются прямо здесь.</p>'
+                : !started
+                  ? '<p class="caption">«Найти» отправит запрос в MyChords и Аккордус. Пока показан локальный индекс.</p>'
+                  : '');
       }
       if (location.hostname === '127.0.0.1' && location.port === '4178') {
         links.insertAdjacentHTML(
@@ -218,14 +306,23 @@ export function finder({ get, show, close, select, commit, toast, report }) {
       const waiting = Object.values(online).some((x) => x.pending);
       box.innerHTML =
         items
-          .map(({ artist, title, provider, id, i }) => {
-            const time = tracks[id],
+          .map(({ artist, title, provider, id, i, duration }) => {
+            const time = duration ? [null, duration] : tracks[id],
               saved = get().songs.some((s) => s.web?.provider === provider && s.web.id === id);
-            const badge = time
-              ? marker('timed', formatTime(time[1]) + ' · таймкоды')
-              : provider === 'band'
-                ? marker('bars', 'По тактам')
-                : marker('', 'Текст и аккорды');
+            const badge =
+              provider === 'ig' && time && !localAPI
+                ? marker('bars', 'Таймкоды · ZIP')
+                : provider === 'midi'
+                  ? marker('bars', formatTime(duration) + ' · MIDI')
+                  : provider === 'ig' && !localAPI && !time
+                    ? marker('', 'На сайте ↗')
+                    : provider === 'plain'
+                      ? marker('plain', 'Текст и аккорды')
+                      : time
+                        ? marker('timed', formatTime(time[1]) + ' · таймкоды')
+                        : provider === 'band'
+                          ? marker('bars', 'По тактам')
+                          : marker('', 'Текст и аккорды');
             return (
               '<button type="button" class="result" data-provider="' +
               provider +
@@ -268,14 +365,14 @@ export function finder({ get, show, close, select, commit, toast, report }) {
       limit = 24;
       online = {};
       $('#formError').textContent = '';
-      rows = searchLocal(current());
+      rows = searchLocal(current(), mode);
       box.scrollTop = 0;
       draw();
     }
     async function submit() {
       local();
       const q = current();
-      if (!q || !localAPI) return;
+      if (!q || !localAPI || mode !== 'plain') return;
       if (q.length < 2) {
         $('#formError').textContent = 'Для поиска по сайтам нужно хотя бы два символа.';
         input.focus();
@@ -316,6 +413,19 @@ export function finder({ get, show, close, select, commit, toast, report }) {
         }),
       );
     }
+    $('#timingTabs').onclick = (e) => {
+      const btn = e.target.closest('[data-mode]');
+      if (!btn) return;
+      mode = btn.dataset.mode;
+      input.value = '';
+      local();
+    };
+    $('#kinds').onclick = (e) => {
+      const btn = e.target.closest('[data-kind]');
+      if (!btn) return;
+      mode = btn.dataset.kind === 'timed' ? 'choco' : 'plain';
+      local();
+    };
     input.oninput = local;
     $('#siteForm').onsubmit = (e) => {
       e.preventDefault();
@@ -352,11 +462,11 @@ export function finder({ get, show, close, select, commit, toast, report }) {
         return;
       }
       generation++;
-      preview(row, { q: current(), filter, online, started, limit, scroll: box.scrollTop });
+      preview(row, { mode, q: current(), filter, online, started, limit, scroll: box.scrollTop });
     };
     if (state) {
       ({ filter, online, started, limit } = state);
-      rows = searchLocal(current());
+      rows = searchLocal(current(), mode);
       if (Object.values(online).some((x) => x.pending)) submit();
       else draw();
       box.scrollTop = state.scroll;
@@ -366,7 +476,7 @@ export function finder({ get, show, close, select, commit, toast, report }) {
   async function preview(row, state) {
     const { id, provider } = row;
     const url = sourceURL(provider, id);
-    const ready = localAPI || provider === 'band';
+    const ready = localAPI || ['band', 'plain', 'choco', 'midi'].includes(provider);
     show(
       'Подбор песни',
       `<button id="backFind">${icon('ChevronLeft', 17)} К результатам</button>
@@ -377,14 +487,51 @@ export function finder({ get, show, close, select, commit, toast, report }) {
     );
     const box = $('#preview');
     $('#backFind').onclick = () => search(state);
-    if (!ready) return;
+    if (!ready) {
+      const simple = searchLocal(row.artist + ' ' + row.title).find(
+        (r) => r.provider === 'plain' && r.artist === row.artist,
+      );
+      if (simple) {
+        box.querySelector('p:last-of-type').textContent = tracks[id]
+          ? 'Готовые метки этой версии можно перенести из «Ладов» на компьютере через ZIP. Здесь доступен обычный подбор.'
+          : 'Обычный подбор можно открыть прямо здесь.';
+        box.querySelector('[data-action=new]').outerHTML =
+          '<button class="btn primary" id="readPlain">Открыть текст и аккорды</button>';
+        $('#readPlain').onclick = () => preview(simple, state);
+      }
+      if (tracks[id]) {
+        box.insertAdjacentHTML(
+          'beforeend',
+          '<p class="caption">' +
+            ext(timedURL(id), 'Файл меток') +
+            '</p>' +
+            actions('backup', 'FileInput', 'Восстановить из ZIP'),
+        );
+      }
+      return;
+    }
     try {
-      let song;
-      if (provider === 'band')
+      let song, versions;
+      if (provider === 'plain') {
+        if (!navigator.onLine)
+          throw Error('Для первого открытия нужна сеть. Сохранённые песни доступны в библиотеке.');
+        const res = await fetch(archiveURL(id), {
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          signal: AbortSignal.timeout(16000),
+        });
+        if (!res.ok) throw Error('Архив вернул HTTP ' + res.status);
+        versions = arrangements(await res.text());
+        if (!versions.length) throw Error('Не удалось разобрать подбор');
+        song = { title: row.title, artist: row.artist, body: versions[0].body };
+      } else if (provider === 'choco') song = recording(id);
+      else if (provider === 'midi') song = midiClip(id);
+      else if (provider === 'band')
         song = study(await request('https://music.sneznyj.com/data/play/' + id + '.json'), id);
       else song = (await api(provider, 'song', id)).song;
       if (!here(box)) return;
       const score = chart(song.body);
+      if (song.lab && !song.body) score.chords = parseLab(song.lab);
       if (!score.chords.length) throw Error('Не удалось разобрать аккорды');
       const label = song.lab
         ? 'Таймкоды аккордов · ' +
@@ -404,7 +551,7 @@ export function finder({ get, show, close, select, commit, toast, report }) {
             ? 'Уточнён порядок пересекающихся меток. Проверьте под свою запись.'
             : '';
       checked(provider);
-      const key = song.key || 'C',
+      let key = song.key || score.chords[0]?.chord.split('/')[0] || 'C',
         bpm = song.bpm || 90;
       box.innerHTML =
         '<h2>' +
@@ -415,18 +562,56 @@ export function finder({ get, show, close, select, commit, toast, report }) {
         ext(url, names[provider]) +
         '</p>' +
         marker(song.lab ? 'timed' : '', label) +
-        '<div class="previewChords">' +
-        [...new Set(score.chords.map((c) => c.chord))]
-          .slice(0, 12)
-          .map((c) => '<b>' + esc(c) + '</b>')
-          .join('') +
-        '</div>' +
-        '<pre>' +
-        esc(song.body.trim().split('\n').slice(0, 6).join('\n')) +
-        '</pre>' +
-        (song.lab
-          ? '<p>Подставьте свою запись той же версии. ' + ext(timedURL(id), 'Разметка') + '</p>'
+        (song.collection
+          ? '<p>' +
+            esc(song.collection) +
+            (song.referenceAlbum ? ' · ' + esc(song.referenceAlbum) : '') +
+            '</p>'
           : '') +
+        (versions
+          ? '<div class="plainOptions">' +
+            (versions.length > 1
+              ? '<select id="arrangement" aria-label="Вариант подбора">' +
+                versions
+                  .map(
+                    (v, i) =>
+                      '<option value="' +
+                      i +
+                      '">Вариант ' +
+                      (i + 1) +
+                      ' · ' +
+                      esc([...new Set(chart(v.body).chords.map((c) => c.chord))].slice(0, 6).join(' ')) +
+                      '</option>',
+                  )
+                  .join('') +
+                '</select>'
+              : '') +
+            '</div>'
+          : '<div class="previewChords">' +
+            [...new Set(score.chords.map((c) => c.chord))]
+              .slice(0, 12)
+              .map((c) => '<b>' + esc(c) + '</b>')
+              .join('') +
+            '</div>' +
+            '<pre>' +
+            esc(
+              song.body
+                ? song.body.trim().split('\n').slice(0, 6).join('\n')
+                : score.chords
+                    .slice(0, 6)
+                    .map((c) => formatTime(c.start) + '   ' + c.chord)
+                    .join('\n'),
+            ) +
+            '</pre>') +
+        (song.collection
+          ? '<p>' +
+            (song.midiPractice
+              ? 'Таймкоды учебной MIDI-партии. Для студийной записи возможны расхождения.'
+              : 'Разметка без текста. Добавьте запись этой же версии или включите гитарную партию.') +
+            '</p>'
+          : song.lab
+            ? '<p>Подставьте свою запись той же версии. ' + ext(timedURL(id), 'Разметка') + '</p>'
+            : '') +
         (warn ? '<p class="webWarning">' + esc(warn) + '</p>' : '') +
         '<div class="addSongActions"><button class="btn primary" id="importWeb">' +
         icon('Plus', 18) +
@@ -434,7 +619,20 @@ export function finder({ get, show, close, select, commit, toast, report }) {
         (!song.lab && !song.practice
           ? '<button class="btn" id="importLRC">Сохранить и найти метки строк</button>'
           : '') +
-        '</div>';
+        '</div>' +
+        (versions ? '<div class="sampleSheet"></div>' : '');
+      if (versions) {
+        const renderVersion = () => {
+          song.body = versions[Number($('#arrangement')?.value || 0)].body;
+          const parsed = chart(song.body);
+          key = parsed.chords[0].chord.split('/')[0] || 'C';
+          const sample = $('.sampleSheet');
+          sample.innerHTML = textRows({ shift: 0 }, parsed, true).body;
+          sample.scrollTop = 0;
+        };
+        renderVersion();
+        if ($('#arrangement')) $('#arrangement').onchange = renderVersion;
+      }
       const save = async (lines) => {
         try {
           all('#preview button').forEach((b) => (b.disabled = true));
@@ -559,5 +757,5 @@ export function finder({ get, show, close, select, commit, toast, report }) {
       if (here(box)) box.textContent = reason(err, 'lrc');
     }
   }
-  return { findSongs: () => search(), lineFinder };
+  return { findSongs: (mode = 'plain') => search(null, mode), lineFinder };
 }

@@ -72,6 +72,10 @@ try {
   await p.waitForSelector('#matches .result');
   await snap('rock');
   assert.equal(await p.locator('.result').count(), 9);
+  await p.click('[data-kind=plain]');
+  await p.locator('[data-provider=plain]').first().click();
+  await p.waitForSelector('.sampleSheet .chord');
+  await p.click('#backFind');
   await search('Кино группа крови');
   await snap('kino-results');
   await preview('ig');
@@ -126,7 +130,7 @@ try {
   await snap('rock-score');
   assert.equal(await readable(), true, 'chords fit on phone');
   await click('library');
-  await click('findSongs');
+  await p.click('#library [data-action=findSongs]');
   await snap('rock-mob');
   await p.fill('#webq', 'Кино');
   await p.locator('#siteForm button').click();

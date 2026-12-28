@@ -209,6 +209,8 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
           ...base,
           lineSync: body === base.body ? base.lineSync : undefined,
           practice: body === base.body ? base.practice : undefined,
+          collection: lab === base.lab ? base.collection : undefined,
+          midiPractice: lab === base.lab ? base.midiPractice : undefined,
           cueMap: lab === base.lab ? base.cueMap : undefined,
           referenceSeconds: lab === base.lab ? base.referenceSeconds : undefined,
           id: base.id || crypto.randomUUID(),
@@ -332,6 +334,8 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
             ...s,
             lab,
             labName,
+            collection: lab === s.lab ? s.collection : undefined,
+            midiPractice: lab === s.lab ? s.midiPractice : undefined,
             cueMap: lab === s.lab ? s.cueMap : undefined,
             referenceSeconds: lab === s.lab ? s.referenceSeconds : undefined,
             offset: +$('#offset').value,
@@ -418,6 +422,8 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
           ...s,
           lab,
           cueMap: undefined,
+          collection: undefined,
+          midiPractice: undefined,
           referenceSeconds: undefined,
           labName: 'Моя разметка.lab',
           offset: 0,
@@ -480,12 +486,12 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
   function help() {
     show(
       'Игра с песенником',
-      `<h3>Поиск песен</h3><p>Откройте «Найти песню». Без запроса там показаны песни с готовыми таймкодами аккордов. При вводе текста работает индекс ссылок. Кнопка «Найти» дополнительно запрашивает MyChords и Аккордус в локальной версии. В разметке можно найти метки строк LRCLIB по названию и исполнителю.</p><h3>1. Добавьте песню</h3><p>Вставьте свой подбор или откройте файл ChordPro, TXT или LAB. Подборы можно искать на ${link('https://mychords.net/ru/', 'MyChords')}, ${link('https://amdm.ru/', 'AmDm')} и ${link('https://www.ultimate-guitar.com/', 'Ultimate Guitar')}.</p>
+      `<h3>Поиск песен</h3><p>Откройте «Найти песню». Сначала появится раздел «Текст и аккорды». Выберите «Песенник», откройте нужный вариант и нажмите «В песенник». На вкладке «Таймкоды» есть разметки ChoCo, русский рок и учебные партии MIDI. Кнопка «Найти» дополнительно запрашивает MyChords и Аккордус в локальной версии. В разметке можно найти метки строк LRCLIB по названию и исполнителю.</p><h3>1. Добавьте песню</h3><p>Вставьте свой подбор или откройте файл ChordPro, TXT или LAB. Подборы можно искать на ${link('https://mychords.net/ru/', 'MyChords')}, ${link('https://amdm.ru/', 'AmDm')} и ${link('https://www.ultimate-guitar.com/', 'Ultimate Guitar')}.</p>
   <h3>2. Разберите аккорды</h3><p>Нажмите на аккорд в тексте, чтобы увидеть аппликатуры и послушать их. Кнопки − и + меняют тональность, нажатие на название тональности возвращает исходную.</p>
   <h3>3. Играйте под запись</h3><p>Внизу нажмите «Моё аудио» и выберите локальный файл. В разделе «Разметка» добавьте LAB или отметьте аккорды под запись. Автопрокрутка следует за разметкой при воспроизведении.</p>
   <p>Без аудио играется учебный гитарный бой. По умолчанию на аккорд приходится 4 доли. Сложные аккорды без схемы пропускаются. Это упрощённые учебные варианты.</p>
   <p>Пробел — воспроизведение и пауза. Стрелки ← и → — переход по аккордам. Если нет меток, переход на 5 секунд.</p>
-  ${action('backup', 'HardDriveDownload', 'Данные и копии')}<p class="muted">Лады 0.2 · ${portable ? 'Переносной файл' : link('./licenses.txt', 'Лицензии библиотек')}</p>`,
+  ${action('backup', 'HardDriveDownload', 'Данные и копии')}<p class="muted">Лады 0.3 · ${portable ? 'Переносной файл' : link('./licenses.txt', 'Лицензии библиотек')}</p>`,
     );
   }
   return {

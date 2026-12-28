@@ -6,7 +6,8 @@ const note = (n) => ((n % 12) + 12) % 12;
 function index(s) {
   return note(sharp.indexOf(s[0]) + (s[1] === '#' ? 1 : s[1] === 'b' ? -1 : 0));
 }
-const parse = /^([A-G][#b]?)((?:maj|min|sus|add|no|aug|dim|alt|[mMΔø°+0-9()#b,-])*)(?:\/([A-G][#b]?))?$/;
+const parse =
+  /^([A-G][#b]?)((?:maj|min|sus|add|no|aug|dim|alt|[mMΔø°+0-9()#b,*-])*)(?:\/([A-G][#b]?))?$/;
 export const isChord = (s) => parse.test(clean(s));
 export function shift(s, n = 0) {
   const m = clean(s).match(parse);
@@ -72,6 +73,14 @@ export function shapes(s) {
   const canon = (notes) => notes[index(m[1])] + m[2] + (m[3] ? '/' + notes[index(m[3])] : '');
   const added = extra[canon(flat)] || extra[canon(sharp)];
   if (added) return customPosition(added);
+  if (m[2] === '1' && !m[3]) {
+    const distance = note(index(m[1]) - 4);
+    const fret = distance >= 5 ? distance - 5 : distance;
+    return customPosition([
+      distance >= 5 ? 'x' + fret + 'xxxx' : fret + 'xxxxx',
+      distance >= 5 ? '0' + (fret ? 1 : 0) + '0000' : (fret ? '1' : '0') + '00000',
+    ]);
+  }
   if (m[2] === '5' && !m[3]) {
     const root = note(index(m[1]) - 4),
       onA = root >= 5;
@@ -198,6 +207,14 @@ export function chart(body) {
 }
 const intervals = {
   1: 0,
+  '#1': 1,
+  b4: 4,
+  bb6: 7,
+  bb7: 9,
+  b8: 11,
+  b9: 1,
+  9: 2,
+  11: 5,
   b2: 1,
   2: 2,
   b3: 3,
@@ -214,7 +231,9 @@ const intervals = {
 };
 export function harte(label) {
   if (['N', 'X'].includes(label)) return '';
-  const m = label.match(/^([A-G][#b]?)(?::?([a-zA-Z0-9#()*.,+\-ø°]*))?(?:\/([A-G][#b]?|[#b]?\d+))?$/);
+  const m = label.match(
+    /^([A-G][#b]?)(?::?([a-zA-Z0-9#()*.,+\-ø°]*))?(?:\/([A-G][#b]?|[#b]{0,2}\d+))?$/,
+  );
   if (!m || label.length > 65) throw Error('Неизвестный аккорд ' + label.slice(0, 65));
   const q = m[2] || '';
   const suf =
@@ -229,6 +248,26 @@ export function harte(label) {
       minmaj7: 'mmaj7',
       hdim7: 'm7b5',
       'maj(*3)': '5',
+      'maj(*3,*5)': '1',
+      'min(*b3,*5)': '1',
+      '(1)': '1',
+      'min(*3)': 'm',
+      'maj(9)': 'add9',
+      'maj(2)': 'add9',
+      'maj(4)': 'add11',
+      'maj(11)': 'add11',
+      'min(9)': 'madd9',
+      'min(2)': 'madd9',
+      'min(11)': 'madd11',
+      'min7(9)': 'm9',
+      'min7(11)': 'm7add11',
+      'sus4(b7)': '7sus4',
+      'sus4(b7,9)': '9sus4',
+      '7(#9)': '7#9',
+      'sus2(b7)': '7sus2',
+      'maj6(9)': '69',
+      'maj(*3,9)': 'sus2',
+      'maj(*3,2)': 'sus2',
       'min(*b3)': '5',
       'min7(4)': 'm7add11',
       '7(b9)': '7b9',
@@ -238,7 +277,7 @@ export function harte(label) {
     }[q] ?? q;
   const bass =
     m[3] in intervals ? (m[1].includes('b') ? flat : sharp)[note(index(m[1]) + intervals[m[3]])] : m[3];
-  return m[1] + suf + (bass ? '/' + bass : '');
+  return m[1] + suf + (bass && bass !== m[1] ? '/' + bass : '');
 }
 export function parseLab(source) {
   const data = [];

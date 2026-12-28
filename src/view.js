@@ -45,10 +45,17 @@ export function list(songs, active, fav) {
           ? 'Нажмите на сердечко у песни, чтобы добавить её сюда.'
           : 'Добавьте первую песню') +
       '</p>';
+  if (q && shown.length)
+    $('#songs').insertAdjacentHTML(
+      'afterbegin',
+      '<button class="catalogShortcut" data-action="findSongs">' +
+        icon('Search', 17) +
+        ' Найти в каталоге →</button>',
+    );
 }
 export function header(s) {
   $('#head').innerHTML =
-    `<div class="mobileHead">${button('library', 'Menu', 'Открыть песни')}<span>Лады</span>${button('new', 'Plus', 'Новая песня')}${button('focus', 'Minimize2', 'Выйти из режима игры', 'exitFocus')}</div>
+    `<div class="mobileHead">${button('library', 'Menu', 'Открыть песни')}<span>Лады</span>${button('findSongs', 'Search', 'Найти песню', 'topFind', 18, true)}${button('new', 'Plus', 'Новая песня')}${button('focus', 'Minimize2', 'Выйти из режима игры', 'exitFocus')}</div>
  <div class="headline">${button('library', 'PanelLeftOpen', 'Показать библиотеку', 'unfold')} ${cover(s, 'album')}
  <div class="heading"><div class="byline">${esc(s.artist || 'Моя песня')}${s.demo ? '<span class="tag">Демо</span>' : ''}</div>
  <h1>${esc(s.title)}</h1>
@@ -68,7 +75,7 @@ export function toolbar(s, auto) {
  ${button('sync', 'Timer', 'Разметка', 'flat mark', 18, true)}
  ${button('mobileChords', 'Guitar', 'Аккорды', 'mobileChordButton', 19)}`;
 }
-export function lyrics(s, score, timeline) {
+export function textRows(s, score, preview = false) {
   let body = '',
     verse = 0;
   for (const [index, row] of score.rows.entries()) {
@@ -85,13 +92,15 @@ export function lyrics(s, score, timeline) {
         (label ? ' data-label="' + esc(label) + '"' : '') +
         '>' +
         (p.chord
-          ? '<button class="chord" data-at="' +
-            p.i +
-            '" data-chord="' +
-            esc(label) +
-            '">' +
-            esc(label) +
-            '</button>'
+          ? preview
+            ? '<b class="chord">' + esc(label) + '</b>'
+            : '<button class="chord" data-at="' +
+              p.i +
+              '" data-chord="' +
+              esc(label) +
+              '">' +
+              esc(label) +
+              '</button>'
           : '') +
         esc(p.text) +
         (p.chord && !p.text.trim() ? '&nbsp;' : '') +
@@ -100,7 +109,21 @@ export function lyrics(s, score, timeline) {
     body += '</div>';
     verse++;
   }
+  return { body, verse };
+}
+export function lyrics(s, score, timeline) {
+  let { body, verse } = textRows(s, score);
   const hints = [];
+  if (s.collection && s.lab)
+    hints.push(
+      s.midiPractice
+        ? 'Учебная разметка MIDI. Время может отличаться от оригинала.'
+        : s.collection +
+            ' · ' +
+            formatTime(s.referenceSeconds) +
+            (s.referenceAlbum ? ' · ' + s.referenceAlbum : '') +
+            (s.audioName ? '' : ' · Прикрепить запись'),
+    );
   if (s.sourcePath && !s.audioName)
     hints.push('Разметка Isophonics. Прикрепите свою запись для игры под оригинал.');
   if (s.audioName && s.shift)
@@ -143,7 +166,7 @@ export function lyrics(s, score, timeline) {
   $('#sheet').innerHTML =
     (hints.length
       ? '<button class="note" data-action="' +
-        ((s.sourcePath || s.lineSync || s.cueMap) && !s.audioName ? 'audio' : 'sync') +
+        ((s.sourcePath || s.lineSync || s.cueMap || s.collection) && !s.audioName ? 'audio' : 'sync') +
         '">' +
         icon('Info', 17) +
         esc(hints.join(' ')) +
