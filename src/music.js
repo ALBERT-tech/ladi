@@ -155,9 +155,16 @@ export function metadata(body) {
 export function chart(body) {
   const rows = [],
     chords = [];
+  let gap = false;
   for (const raw of normalize(body).split('\n')) {
     const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
+    if (!line) {
+      gap = true;
+      continue;
+    }
+    if (line.startsWith('#')) continue;
+    const breakBefore = gap && rows.length > 0;
+    gap = false;
     const dir = line.match(/^\{(\w+)(?::\s*(.*?))?\}$/);
     if (dir) {
       const label = {
@@ -177,7 +184,11 @@ export function chart(body) {
       rows.push({ label: line.slice(1, -1) });
       continue;
     }
-    if (/^(?:куплет|припев|проигрыш|бридж|вступление|verse|chorus|bridge|intro)\s*\d*:?$/i.test(line)) {
+    if (
+      /^(?:\d+[.)]?\s*)?(?:куплет|припев|проигрыш|бридж|вступление|кода|соло|verse|chorus|bridge|intro|outro|solo)\s*\d*:?$/i.test(
+        line,
+      )
+    ) {
       rows.push({ label: line.replace(/:$/, '') });
       continue;
     }
@@ -201,7 +212,7 @@ export function chart(body) {
     }
     part.text += line.slice(start);
     if (part.text || part.chord) parts.push(part);
-    if (parts.length) rows.push({ parts });
+    if (parts.length) rows.push(breakBefore ? { parts, breakBefore } : { parts });
   }
   return { rows, chords };
 }

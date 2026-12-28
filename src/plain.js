@@ -31,6 +31,7 @@ function parseVariant(block) {
   for (const line of block.split('\n')) {
     if (!line.trim()) {
       flush();
+      if (out.at(-1)) out.push('');
       continue;
     }
     const fields = line.match(/^([^\t]*)\t+([\s\S]*)$/);
@@ -94,7 +95,7 @@ function parseVariant(block) {
   }
   flush();
   return {
-    body: out.join('\n'),
+    body: out.join('\n').trim(),
     quality: Math.min(linked, 14) * 3 + Math.min(words, 24) * 0.45 - omitted * 3 - Math.min(25, tabs),
     words,
     linked,

@@ -1,3 +1,5 @@
+import { createScroller } from './scroll.js';
+import { suggestions, withSuggestions } from './verses.js';
 import { lineOnly } from './sync-lines.js';
 import { chart, shift, shapes, timing, at, formatTime } from './music.js';
 import { player, strum, wake } from './sound.js';
@@ -11,6 +13,7 @@ import {
   list,
   header,
   toolbar,
+  hintToggle,
   lyrics,
   rail,
   diagramGrid,
@@ -23,10 +26,12 @@ import { dialogs } from './dialogs.js';
 let songs = [],
   s,
   score,
+  sourceScore,
+  plan,
   timeline,
   keys = [],
   fav = false,
-  auto = true,
+  follow = true,
   active = -2,
   lastRow = -1;
 let loadId = 0,
@@ -38,6 +43,116 @@ let loadId = 0,
   lastDraw = -1;
 const modal = $('#modal'),
   layout = $('#layout');
+const reader = $('#reader');
+const scroller = createScroller(reader, {
+  blocked: () => modal.open || layout.classList.contains('open'),
+  onStop: () => updateScrollSwitch(),
+});
+function hasSync() {
+  return (
+    lineOnly(s, score) ||
+    ((timeline.exact || s.practice) &&
+      !!timeline.events.length &&
+      (timeline.matched || (!score.chords.length && !score.rows.some((r) => r.parts))))
+  );
+}
+function syncing() {
+  return !!(
+    s &&
+    player.playing &&
+    follow &&
+    !scroller.running &&
+    (hasSync() || (!s.audioName && !timeline.exact && timeline.events.length))
+  );
+}
+function updateScrollSwitch() {
+  const button = $('.scroll-switch');
+  const linked = syncing();
+  $('#readSpeed').hidden = !scroller.running;
+  if (!button) return;
+  const on = linked || scroller.running;
+  button.classList.toggle('on', on);
+  button.classList.toggle('sync', linked);
+  button.setAttribute('aria-pressed', String(on));
+  button.title = linked
+    ? 'Следовать за разметкой'
+    : on
+      ? 'Остановить прокрутку'
+      : 'Прокручивать текст без запуска музыки';
+  button.querySelector('span').textContent = linked
+    ? hasSync()
+      ? 'По меткам'
+      : 'По аккордам'
+    : 'Автопрокрутка';
+}
+function speedLabel() {
+  $('#scrollSpeed').value = scroller.speed;
+  $('#speedValue').textContent = scroller.speed + ' пикс/с';
+}
+function toggleScroll() {
+  if (scroller.running || syncing()) {
+    if (player.playing) follow = false;
+    scroller.stop();
+  } else if (player.playing && hasSync()) {
+    follow = true;
+    lastRow = -1;
+    active = -2;
+    paint();
+  } else if (!scroller.start()) {
+    toast('Весь текст уже на экране. Можно увеличить шрифт.');
+  }
+  updateScrollSwitch();
+}
+function practiceHints() {
+  return !(
+    s.audioName ||
+    s.lab ||
+    s.practice ||
+    sourceScore.chords.some((c) => Number.isFinite(c.time))
+  );
+}
+function updateProjection(duration = 0) {
+  score =
+    s.verseHints === true && plan.size
+      ? withSuggestions(sourceScore, plan, practiceHints())
+      : sourceScore;
+  timeline = timing(s, score, duration);
+}
+async function toggleVerseHints(checked) {
+  const top = reader.getBoundingClientRect().top;
+  const anchor = all('#sheet .line').find((el) => el.getBoundingClientRect().bottom >= top);
+  const y = anchor?.getBoundingClientRect().top;
+  const t = player.time(),
+    playing = player.playing;
+  const old = score,
+    idx = at(timeline.events, t),
+    prev = timeline.events[idx];
+  quick({ verseHints: checked });
+  updateProjection(s.audioName && player.ready ? player.total : 0);
+  $('#verseOption .jumpHint').hidden = !checked;
+  $('#verseOption small').textContent = checked ? 'Могут быть ошибки' : 'Подсказать в других куплетах';
+  if (practiceHints()) {
+    const original = old === sourceScore ? idx : old.chords[idx]?.original;
+    const dest = checked ? score.chords.findIndex((c) => c.original === original) : original;
+    player.setSong(s, timeline.events);
+    if (prev && Number.isInteger(dest) && dest >= 0)
+      player.seek(timeline.events[dest].start + (t - prev.start));
+    else if (prev) player.seek(Math.min(t, player.total));
+    else if (t > 0) player.seek(player.total);
+  }
+  lyrics(s, score, timeline);
+  keys = cards(s, score, timeline);
+  rail(keys);
+  if (anchor) {
+    const next = reader.querySelector('[data-row="' + anchor.dataset.row + '"]');
+    if (next) reader.scrollTop += next.getBoundingClientRect().top - y;
+  }
+  active = -2;
+  lastRow = -1;
+  lastDraw = -1;
+  if (playing && practiceHints() && player.time() < player.total) await player.play();
+  paint();
+}
 const narrow = () => window.matchMedia('(max-width: 1020px)').matches;
 const remember = (key, value) => {
   if (portable) return;
@@ -124,7 +239,9 @@ function render() {
     return;
   }
   header(s);
-  toolbar(s, auto);
+  toolbar(s);
+  updateScrollSwitch();
+  $('#verseOption').innerHTML = hintToggle(plan.size, s.verseHints === true, 'verseHints');
   lyrics(s, score, timeline);
   keys = cards(s, score, timeline);
   rail(keys);
@@ -136,6 +253,8 @@ function render() {
 }
 async function select(song, position = 0, resume = false) {
   const id = ++loadId;
+  scroller.stop();
+  if (song?.id !== s?.id) follow = true;
   player.pause();
   s = song;
   if (!song) {
@@ -144,8 +263,9 @@ async function select(song, position = 0, resume = false) {
     return;
   }
   remember('last', s.id);
-  score = chart(s.body);
-  timeline = timing(s, score);
+  sourceScore = chart(s.body);
+  plan = suggestions(sourceScore);
+  updateProjection();
   let blob;
   try {
     if (s.audioName) blob = await audioFile(s.id);
@@ -219,6 +339,7 @@ function paint() {
     play.title = player.playing ? 'Пауза' : 'Играть';
     play.setAttribute('aria-label', play.title);
     layout.classList.toggle('playing', player.playing);
+    updateScrollSwitch();
   }
   const coord = Math.floor(p * $('.wave').clientWidth);
   if (coord !== lastDraw) {
@@ -242,6 +363,7 @@ function highlight(t, now) {
         ? events[now + 1]
         : events.find((k) => k.start > t - (s.audioName ? s.offset : 0));
   const current = e ? shift(e.chord, s.shift) : '';
+  const approx = (cue) => (score.chords[cue?.i]?.inferred ? '≈' : '');
   all('.chord.live,.timeline .live,.diagram.live,.line.live,.line.kara').forEach((x) =>
     x.classList.remove('live', 'kara'),
   );
@@ -262,14 +384,8 @@ function highlight(t, now) {
     )
       grid.scrollTop = card.offsetTop;
   }
-  const rd = $('#reader'),
-    target = lineEl || el || $('[data-cue="' + now + '"]');
-  if (auto && target && player.playing && lastRow !== (el?.parentElement || target)) {
-    const y = target.getBoundingClientRect().top - rd.getBoundingClientRect().top;
-    if (y > rd.clientHeight * 0.56 || y < 8)
-      rd.scrollTo({ top: rd.scrollTop + y - rd.clientHeight * 0.28, behavior: 'smooth' });
-    lastRow = el?.parentElement || target;
-  }
+  const target = lineEl || el || $('[data-cue="' + now + '"]');
+  if (syncing() && target && target !== lastRow && scroller.follow(target)) lastRow = target;
   let hint = $('#liveHint');
   if (!hint) {
     hint = document.createElement('div');
@@ -279,12 +395,15 @@ function highlight(t, now) {
   hint.hidden = !events.length;
   hint.innerHTML =
     '<span>Сейчас</span>' +
-    (e ? '<button data-chord="' + esc(current) + '">' + esc(current) + '</button>' : '<b>Пауза</b>') +
+    (e
+      ? '<button data-chord="' + esc(current) + '">' + approx(e) + esc(current) + '</button>'
+      : '<b>Пауза</b>') +
     (next
       ? icon('ChevronRight', 16) +
         '<span>Далее</span><button data-chord="' +
         esc(shift(next.chord, s.shift)) +
         '">' +
+        approx(next) +
         esc(shift(next.chord, s.shift)) +
         '</button>'
       : '') +
@@ -304,8 +423,14 @@ async function togglePlay() {
     else toast('Добавьте аккорды в текст или прикрепите запись.');
     return;
   }
-  if (player.playing) player.pause();
-  else {
+  if (player.playing) {
+    player.pause();
+    scroller.stop();
+  } else {
+    if (scroller.running && hasSync()) {
+      scroller.stop();
+      follow = true;
+    }
     lastRow = -1;
     active = -2;
     await player.play();
@@ -344,7 +469,8 @@ function transpose(n) {
     if (playing) player.play().catch(report);
   }
   header(s);
-  toolbar(s, auto);
+  toolbar(s);
+  updateScrollSwitch();
   lyrics(s, score, timeline);
   keys = cards(s, score, timeline);
   rail(keys);
@@ -386,7 +512,7 @@ const ui = dialogs({
   commit,
   refresh,
   select,
-  get: () => ({ s, songs, score, timeline, offline }),
+  get: () => ({ s, songs, score: sourceScore, timeline, offline }),
   add: (items) => {
     songs.unshift(...items);
     fav = false;
@@ -424,14 +550,7 @@ const actions = {
   reset: () => transpose(0),
   smaller: () => zoom(-1),
   bigger: () => zoom(1),
-  auto: () => {
-    auto = !auto;
-    remember('auto', auto);
-    toolbar(s, auto);
-    active = -2;
-    lastRow = -1;
-    paint();
-  },
+  auto: toggleScroll,
   play: togglePlay,
   prev: () => skip(-1),
   next: () => skip(1),
@@ -479,6 +598,18 @@ function volume(x) {
   $('[data-action=mute]').innerHTML = icon(x ? 'Volume2' : 'VolumeX', 20);
 }
 document.addEventListener('click', async (ev) => {
+  const jump = ev.target.closest('.jumpHint');
+  if (jump) {
+    const sample = jump.closest('#preview');
+    const box = sample?.querySelector('.sampleSheet') || reader;
+    const hint = box.querySelector('.inferred');
+    if (hint)
+      box.scrollTo({
+        top: box.scrollTop + hint.getBoundingClientRect().top - box.getBoundingClientRect().top - 42,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    return;
+  }
   const b = ev.target.closest('button,[data-action]');
   if (!b) return;
   const d = b.dataset;
@@ -499,6 +630,12 @@ document.addEventListener('click', async (ev) => {
   }
 });
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'scrollSpeed') {
+    scroller.speed = e.target.value;
+    speedLabel();
+    remember('scrollSpeed', scroller.speed);
+  }
+  if (e.target.id === 'verseHints') toggleVerseHints(e.target.checked).catch(report);
   if (e.target.id === 'search') refresh();
   if (e.target.id === 'seek') seek(+e.target.value * player.total);
   if (e.target.id === 'volume') volume(+e.target.value);
@@ -515,6 +652,11 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !s) return;
+  if (e.code === 'Space' && scroller.running && !player.playing) {
+    e.preventDefault();
+    if (!e.repeat) toggleScroll();
+    return;
+  }
   if (e.code === 'Space' && !e.repeat) {
     e.preventDefault();
     togglePlay().catch(report);
@@ -553,7 +695,8 @@ setInterval(() => {
 }, 65);
 async function init() {
   side();
-  auto = recall('auto') !== 'false';
+  scroller.speed = recall('scrollSpeed');
+  speedLabel();
   songs = await openDB();
   cacheApp();
   await select(songs.find((x) => x.id === recall('last')) || songs[0]);

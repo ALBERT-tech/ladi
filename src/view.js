@@ -65,15 +65,29 @@ export function header(s) {
  ${button('focus', 'Maximize2', 'Режим игры', 'expand')}
  ${button('more', 'Ellipsis', 'Ещё', '', 22)}</div></div>`;
 }
-export function toolbar(s, auto) {
+export function toolbar(s) {
   $('#toolbar').innerHTML =
     `<div class="control"><span>${s.noKey ? 'Сдвиг' : 'Тональность'}</span><div class="stepper">${button('lower', 'Minus', 'На полтона ниже', '', 16)}<button data-action="reset" title="Исходная тональность" class="key">${s.noKey ? (s.shift > 0 ? '+' : '') + s.shift : esc(shift(s.key, s.shift))}</button>${button('raise', 'Plus', 'На полтона выше', '', 16)}</div></div>
  <div class="divider"></div>
  <div class="control"><span>Текст</span><div class="stepper textsize"><button data-action="smaller" aria-label="Уменьшить текст">А−</button><button data-action="bigger" aria-label="Увеличить текст">А+</button></div></div>
  <div class="divider"></div>
- <button class="scroll-switch ${auto ? 'on' : ''}" data-action="auto" aria-pressed="${auto}" aria-label="Автопрокрутка">${icon('ChevronsDown', 19)}<span>Автопрокрутка</span><b></b></button>
+ <button class="scroll-switch" data-action="auto" aria-pressed="false" aria-label="Автопрокрутка">${icon('ChevronsDown', 19)}<span>Автопрокрутка</span><b></b></button>
  ${button('sync', 'Timer', 'Разметка', 'flat mark', 18, true)}
  ${button('mobileChords', 'Guitar', 'Аккорды', 'mobileChordButton', 19)}`;
+}
+export function hintToggle(count, checked, id) {
+  if (!count) return '';
+  return (
+    '<label class="verseOption"><input type="checkbox" id="' +
+    id +
+    '" ' +
+    (checked ? 'checked' : '') +
+    '><span>Аккорды по образцу <small>' +
+    (checked ? 'Могут быть ошибки' : 'Подсказать в других куплетах') +
+    '</small></span><b class="approx" aria-hidden="true">≈</b></label><button class="jumpHint" type="button" ' +
+    (checked ? '' : 'hidden') +
+    ' title="К первой подсказке">Показать ↓</button>'
+  );
 }
 export function textRows(s, score, preview = false) {
   let body = '',
@@ -84,19 +98,31 @@ export function textRows(s, score, preview = false) {
       continue;
     }
     const has = row.parts.some((p) => p.chord);
-    body += '<div data-row="' + index + '" class="line ' + (has ? 'hasChords' : '') + '">';
+    body +=
+      '<div data-row="' +
+      index +
+      '" class="line ' +
+      (has ? 'hasChords' : '') +
+      (row.breakBefore ? ' stanza' : '') +
+      '">';
     for (const p of row.parts) {
       const label = p.chord ? shift(p.chord, s.shift) : '';
+      const attrs = p.inferred
+        ? 'class="chord inferred" title="По образцу другого куплета. Возможна ошибка" aria-label="Примерный аккорд ' +
+          esc(label) +
+          '"'
+        : 'class="chord"';
       body +=
         '<span class="syllable"' +
         (label ? ' data-label="' + esc(label) + '"' : '') +
         '>' +
         (p.chord
           ? preview
-            ? '<b class="chord">' + esc(label) + '</b>'
-            : '<button class="chord" data-at="' +
-              p.i +
-              '" data-chord="' +
+            ? '<b ' + attrs + '>' + esc(label) + '</b>'
+            : '<button ' +
+              attrs +
+              (p.i != null ? ' data-at="' + p.i + '"' : '') +
+              ' data-chord="' +
               esc(label) +
               '">' +
               esc(label) +

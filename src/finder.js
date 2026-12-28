@@ -1,7 +1,8 @@
 import { icon, esc } from './art.js';
 import { recordings, practiceClips, recording, midiClip } from './choco.js';
 import { arrangements } from './plain.js';
-import { button, $, all, textRows } from './view.js';
+import { suggestions, withSuggestions } from './verses.js';
+import { button, $, all, textRows, hintToggle } from './view.js';
 import { archiveURL, normalizeQuery, rank, stats, sourceURL, names, searchLocal } from './directory.js';
 import { tracks, timedURL } from './timed.js';
 import { chart, formatTime, parseLab } from './music.js';
@@ -620,14 +621,30 @@ export function finder({ get, show, close, select, commit, toast, report }) {
           ? '<button class="btn" id="importLRC">Сохранить и найти метки строк</button>'
           : '') +
         '</div>' +
-        (versions ? '<div class="sampleSheet"></div>' : '');
+        (versions ? '<div id="previewOption"></div><div class="sampleSheet"></div>' : '');
       if (versions) {
         const renderVersion = () => {
           song.body = versions[Number($('#arrangement')?.value || 0)].body;
           const parsed = chart(song.body);
           key = parsed.chords[0].chord.split('/')[0] || 'C';
           const sample = $('.sampleSheet');
-          sample.innerHTML = textRows({ shift: 0 }, parsed, true).body;
+          const plan = suggestions(parsed);
+          song.verseHints = false;
+          const control = $('#previewOption');
+          control.innerHTML = hintToggle(plan.size, false, 'previewHints');
+          const draw = () => {
+            const projected = song.verseHints ? withSuggestions(parsed, plan, false) : parsed;
+            sample.innerHTML = textRows({ shift: 0 }, projected, true).body;
+          };
+          control.onchange = (e) => {
+            song.verseHints = e.target.checked;
+            control.querySelector('.jumpHint').hidden = !song.verseHints;
+            control.querySelector('small').textContent = song.verseHints
+              ? 'Могут быть ошибки'
+              : 'Подсказать в других куплетах';
+            draw();
+          };
+          draw();
           sample.scrollTop = 0;
         };
         renderVersion();
