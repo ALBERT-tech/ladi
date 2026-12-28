@@ -1,4 +1,4 @@
-const CACHE = 'ladi-c8f1bb843afe',
+const CACHE = 'ladi-442e1e27fb40',
   ASSETS = ["app.css","app.js","app.webmanifest","cyrillic.woff2","icon-192.png","icon-512.png","index.html","latin-ext.woff2","latin.woff2","licenses.txt","maskable.png","pick.svg","portable.html"];
 self.addEventListener('install', (event) =>
   event.waitUntil(
