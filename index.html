@@ -18,6 +18,15 @@
  <main id="stage">
   <header id="head"></header>
   <div id="toolbar"></div>
+  <div id="readingTools">
+    <div id="verseOption"></div>
+    <div id="readSpeed" hidden>
+      <label for="scrollSpeed">Скорость</label>
+      <input id="scrollSpeed" type="range" min="4" max="60" step="1" value="16" aria-label="Скорость прокрутки">
+      <output for="scrollSpeed" id="speedValue"></output>
+      <button type="button" data-action="auto" aria-label="Остановить прокрутку">Стоп</button>
+    </div>
+  </div>
   <div id="reader">
    <div id="sheet"></div>
    <div id="rail"></div>
