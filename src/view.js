@@ -5,9 +5,9 @@ export const all = (s) => [...document.querySelectorAll(s)];
 export function button(action, symbol, label, cls = '', size = 19, show = false) {
   return `<button type="button" class="${show ? 'btn' : 'iconbtn'} ${cls}" data-action="${action}" title="${esc(label)}" aria-label="${esc(label)}">${icon(symbol, size)}${show ? '<span>' + esc(label) + '</span>' : ''}</button>`;
 }
-export function side() {
+export function side(portable = false) {
   $('#library').innerHTML =
-    `<div class="brand"><img src="./pick.svg" alt="">Лады${button('library', 'PanelLeftClose', 'Свернуть библиотеку', 'quiet', 21)}</div>
+    `<div class="brand"><img src="./pick.svg" alt="">Лады${portable ? '' : '<button id="profile" data-action="profile" aria-label="Войти в аккаунт">' + icon('CircleUserRound', 18) + '<span>Войти</span></button>'}${button('library', 'PanelLeftClose', 'Свернуть библиотеку', 'quiet', 21)}</div>
  <div class="libmain">
  <div class="finderBar">${button('findSongs', 'Search', 'Найти песню', 'primary add', 20, true)}${button('new', 'Plus', 'Добавить песню', 'newBlank', 21)}</div>
  <div class="search">${icon('Search', 18)}<input type="search" id="search" aria-label="Поиск песен" placeholder="В моём песеннике"></div>
@@ -57,7 +57,7 @@ export function header(s) {
   $('#head').innerHTML =
     `<div class="mobileHead">${button('library', 'Menu', 'Открыть песни')}<span>Лады</span>${button('findSongs', 'Search', 'Найти песню', 'topFind', 18, true)}${button('new', 'Plus', 'Новая песня')}${button('focus', 'Minimize2', 'Выйти из режима игры', 'exitFocus')}</div>
  <div class="headline">${button('library', 'PanelLeftOpen', 'Показать библиотеку', 'unfold')} ${cover(s, 'album')}
- <div class="heading"><div class="byline">${esc(s.artist || 'Моя песня')}${s.demo ? '<span class="tag">Демо</span>' : ''}</div>
+ <div class="heading"><div class="byline">${esc(s.artist || 'Моя песня')}${s.demo ? '<span class="tag">Демо</span>' : s.personal ? '<span class="tag">Мой</span>' : ''}</div>
  <h1>${esc(s.title)}</h1>
  <button class="tempo" data-action="edit">${icon('Music2', 16)} ${s.lab ? 'LAB' : s.lineSync ? 'LRC' : s.bpm + ' BPM'} <i></i>${s.audioName ? 'Запись' : s.lab ? 'По разметке' : 'Гитара'}</button></div>
  <div class="tools">${button('heart', 'Heart', s.fav ? 'Убрать из избранного' : 'В избранное', s.fav ? 'loved' : '', 21)}
@@ -86,7 +86,14 @@ export function hintToggle(count, checked, id) {
     (checked ? 'Могут быть ошибки' : 'Подсказать в других куплетах') +
     '</small></span><b class="approx" aria-hidden="true">≈</b></label><button class="jumpHint" type="button" ' +
     (checked ? '' : 'hidden') +
-    ' title="К первой подсказке">Показать ↓</button>'
+    ' title="К первой подсказке">Показать ↓</button>' +
+    (id === 'verseHints'
+      ? '<button class="editDraft" type="button" data-action="variant" ' +
+        (checked ? '' : 'hidden') +
+        '>' +
+        icon('Pencil', 15) +
+        '<span>Свой вариант</span></button>'
+      : '')
   );
 }
 export function textRows(s, score, preview = false) {
@@ -105,7 +112,7 @@ export function textRows(s, score, preview = false) {
       (has ? 'hasChords' : '') +
       (row.breakBefore ? ' stanza' : '') +
       '">';
-    for (const p of row.parts) {
+    for (const [partIndex, p] of row.parts.entries()) {
       const label = p.chord ? shift(p.chord, s.shift) : '';
       const attrs = p.inferred
         ? 'class="chord inferred" title="По образцу другого куплета. Возможна ошибка" aria-label="Примерный аккорд ' +
@@ -121,6 +128,9 @@ export function textRows(s, score, preview = false) {
             ? '<b ' + attrs + '>' + esc(label) + '</b>'
             : '<button ' +
               attrs +
+              ' data-part="' +
+              partIndex +
+              '"' +
               (p.i != null ? ' data-at="' + p.i + '"' : '') +
               ' data-chord="' +
               esc(label) +

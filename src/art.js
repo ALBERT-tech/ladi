@@ -61,6 +61,7 @@ import {
   Headphones,
   PanelRight,
   FileText,
+  CircleUserRound,
   Clock3,
 } from 'lucide';
 const icons = {
@@ -125,6 +126,7 @@ const icons = {
   Headphones,
   PanelRight,
   FileText,
+  CircleUserRound,
   Clock3,
 };
 export function icon(name, size = 20, cls = '') {

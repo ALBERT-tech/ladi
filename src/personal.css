@@ -1,0 +1,153 @@
+#profile,
+.editDraft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.3;
+  letter-spacing: 0;
+  background: var(--light);
+  color: #b63815;
+  padding: 8px 10px;
+  border-radius: 11px;
+}
+#profile {
+  max-width: 110px;
+  margin-right: 0;
+  position: relative;
+  min-width: 0;
+}
+#profile span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#profile + button {
+  margin-left: 0;
+}
+#profile[data-state] {
+  background: #ebf4ef;
+  color: #226347;
+}
+#profile[data-state='pending'] {
+  color: #925915;
+  background: #fff2da;
+}
+#profile[data-state='error'] {
+  color: #b33425;
+  background: #fff1e9;
+}
+#profile[data-state='error']::after {
+  content: '!';
+  font-size: 12px;
+  font-weight: 800;
+}
+#loginForm .btn {
+  width: 100%;
+  margin: 12px 0 18px;
+}
+#loginForm input,
+#chordEdit input {
+  font-size: 16px;
+}
+#syncState {
+  white-space: pre-line;
+  font-size: 12px;
+  color: #226347;
+  margin-top: 3px;
+}
+#syncState[data-state='error'] {
+  color: #a6361e;
+}
+#syncNow {
+  margin-top: 12px;
+}
+#guestImport:not(:empty),
+.draftInfo {
+  background: #ecf5f4;
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+#guestImport label.justFav {
+  display: flex;
+  align-items: center;
+  margin: 10px 0 14px;
+  cursor: pointer;
+  gap: 8px;
+}
+#guestImport #justFav {
+  width: 18px;
+  height: 18px;
+  accent-color: #216d77;
+  margin: 0;
+}
+#guestImport p {
+  font-size: 13px;
+  margin: 4px 0 10px;
+}
+#chordEdit {
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: 18px;
+}
+#chordEdit input {
+  font-weight: 750;
+}
+#chordEdit p {
+  margin: 8px 0 14px;
+}
+.chordActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.chordActions .primary {
+  flex: 1;
+  padding: 0 6px;
+}
+.chordActions [name='remove'] {
+  color: #a53923;
+  padding: 0 12px;
+}
+#verseOption .jumpHint {
+  margin-left: auto;
+}
+#verseOption {
+  gap: 9px;
+}
+.editDraft {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  #verseOption {
+    gap: 6px;
+  }
+  .editDraft {
+    padding: 8px;
+    font-size: 11px;
+  }
+  .editDraft svg {
+    display: none;
+  }
+  .verseOption .approx {
+    display: none;
+  }
+}
+@media (max-width: 375px) {
+  .editDraft span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .editDraft svg {
+    display: block;
+  }
+  .chordActions .primary {
+    font-size: 12px;
+  }
+}

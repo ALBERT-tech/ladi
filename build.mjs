@@ -54,6 +54,7 @@ const style = read('dist/app.css').replace(
 );
 const js = read('dist/app.js').replace(/<\/script/gi, '<\\/script');
 const portable = read('index.html')
+  .replace(/<meta http-equiv="Content-Security-Policy"[^>]+>/, '')
   .replace(/<link rel="(manifest|apple-touch-icon)".*?>/g, '')
   .replace('<link rel="stylesheet" href="./app.css">', () => '<style>' + style + '</style>')
   .replace(

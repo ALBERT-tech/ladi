@@ -1,8 +1,9 @@
+import { draft, remainingHints, hasFixedChords } from './variants.js';
 import { finder, sourceNote } from './finder.js';
 import { icon, esc, cover } from './art.js';
 import { button, $, all } from './view.js';
 import { metadata, chart, shift, isChord, parseLab, formatTime } from './music.js';
-import { download, backup, restore, remove, portable, makePortable } from './store.js';
+import { audioFile, download, backup, restore, remove, portable, makePortable } from './store.js';
 import { player } from './sound.js';
 import catalogData from './isophonics.json' with { type: 'json' };
 const action = (a, i, t) => button(a, i, t, 'rowbutton', 20, true);
@@ -135,9 +136,12 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
       }
     };
   }
-  function editor(edit) {
+  function editor(edit, variant = false) {
+    const current = get().s;
     const base = edit
-      ? get().s
+      ? variant
+        ? draft(current, undefined, true)
+        : current
       : {
           title: '',
           artist: '',
@@ -151,8 +155,10 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
           offset: 0,
         };
     show(
-      edit ? 'Изменить песню' : 'Добавить песню',
+      variant ? 'Свой вариант' : edit ? 'Изменить песню' : 'Добавить песню',
       `${edit ? '' : '<button class="catalogShortcut" type="button" data-action="findSongs">' + icon('ListMusic') + 'Поиск по сайтам и разметкам ' + icon('ChevronRight', 16) + '</button>'}<form id="editForm">
+   ${variant ? '<p class="draftInfo">Копия попадёт в избранное. Исходная песня сохранится.' + (hasFixedChords(current) ? ' Точные метки аккордов останутся в оригинале.' : '') + '</p>' : edit && !base.personal && base.verseHints && get().score.rows.length ? action('variant', 'SquarePen', 'Создать свой вариант с подсказками') : ''}
+   ${base.personal ? '<p class="muted">Перенесите [аккорд] к нужному слогу или замените его. ' + (base.shift ? 'Здесь аккорды до транспонирования. ' : '') + (base.unconfirmed?.length ? 'В тексте видны и подсказки ≈. Чтобы подтвердить одну, нажмите на неё в песне.' : '') + '</p>' : ''}
    <div class="fieldrow"><label>Название<input id="title" maxlength="150" placeholder="Название песни" required value="${esc(base.title)}"></label><label>Исполнитель<input maxlength="150" id="artist" value="${esc(base.artist)}" placeholder="Имя или группа"></label></div>
    <div class="fieldrow smallfields"><label>Тональность<input id="key" maxlength="10" placeholder="Авто" value="${base.noKey ? '' : esc(base.key)}"></label><label>Темп, BPM<input id="bpm" required min="30" max="250" type="number" value="${base.bpm}"></label>
    <div class="covers">${[0, 1, 2, 3, 4].map((coverIndex) => '<button type="button" aria-label="Обложка ' + (coverIndex + 1) + '" data-cover="' + coverIndex + '" class="' + (base.cover === coverIndex ? 'picked' : '') + '">' + cover({ cover: coverIndex }) + '</button>').join('')}</div></div>
@@ -205,29 +211,39 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
           !score.chords.every((e, i) => e.time !== null && (!i || e.time > score.chords[i - 1].time))
         )
           throw Error('Нужны возрастающие метки [мин:сек] перед каждым аккордом.');
-        await commit({
-          ...base,
-          lineSync: body === base.body ? base.lineSync : undefined,
-          practice: body === base.body ? base.practice : undefined,
-          collection: lab === base.lab ? base.collection : undefined,
-          midiPractice: lab === base.lab ? base.midiPractice : undefined,
-          cueMap: lab === base.lab ? base.cueMap : undefined,
-          referenceSeconds: lab === base.lab ? base.referenceSeconds : undefined,
-          id: base.id || crypto.randomUUID(),
-          created: base.created ?? (edit ? 0 : Date.now()),
-          demo: false,
-          noKey: !$('#key').value.trim() && !info.key && !score.chords.length,
-          title: $('#title').value.trim(),
-          artist: $('#artist').value.trim(),
-          key,
-          bpm: +$('#bpm').value,
-          cover: picked,
-          body,
-          lab,
-          labName,
-        });
+        const blob = variant && base.audioName ? await audioFile(current.id) : undefined;
+        if (variant && base.audioName && !blob) throw Error('Запись для копирования не найдена.');
+        await commit(
+          {
+            ...base,
+            unconfirmed: remainingHints(base, score),
+            lineSync: body === base.body ? base.lineSync : undefined,
+            practice: body === base.body ? base.practice : undefined,
+            collection: lab === base.lab ? base.collection : undefined,
+            midiPractice: lab === base.lab ? base.midiPractice : undefined,
+            cueMap: lab === base.lab ? base.cueMap : undefined,
+            referenceSeconds: lab === base.lab ? base.referenceSeconds : undefined,
+            id: base.id || crypto.randomUUID(),
+            created: base.created ?? (edit ? 0 : Date.now()),
+            demo: false,
+            noKey: !$('#key').value.trim() && !info.key && !score.chords.length,
+            title: $('#title').value.trim(),
+            artist: $('#artist').value.trim(),
+            key,
+            bpm: +$('#bpm').value,
+            cover: picked,
+            body,
+            lab,
+            labName,
+          },
+          blob,
+        );
         toast(
-          portable ? 'Для сохранения изменений скачайте новый HTML' : 'Песня сохранена на устройстве',
+          portable
+            ? 'Для сохранения изменений скачайте новый HTML'
+            : variant
+              ? 'Свой вариант добавлен в избранное'
+              : 'Песня сохранена на устройстве',
         );
       } catch (err) {
         report(err);
@@ -466,7 +482,7 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
     const { songs, offline } = get();
     show(
       'Данные и копии',
-      `<div class="panel">${icon('HardDrive', 22)}<div><b>${portable ? 'Офлайн-файл' : 'В этом браузере'}</b><p>Песен — ${songs.length} · Записей — ${songs.filter((x) => x.audioName).length}</p><p>${offline ? 'Приложение доступно офлайн' : 'Офлайн-копия приложения не подтверждена'}</p></div></div>
+      `${portable ? '' : action('profile', 'CircleUserRound', get().signed ? 'Мой аккаунт' : 'Войти и синхронизировать')}<div class="panel">${icon('HardDrive', 22)}<div><b>${portable ? 'Офлайн-файл' : 'В этом браузере'}</b><p>Песен — ${songs.length} · Записей — ${songs.filter((x) => x.audioName).length}</p><p>${offline ? 'Приложение доступно офлайн' : 'Офлайн-копия приложения не подтверждена'}</p></div></div>
   ${location.hostname === '127.0.0.1' && location.port === '4180' ? '<details class="migration"><summary>Перенести песни из версии 0.1</summary><p>Откройте ' + link('http://127.0.0.1:4178/', 'прежнюю библиотеку') + ' в том же браузере. Если она недоступна, запустите в папке проекта команду <code>node server.mjs --previous</code>. В «Данные и копии» скачайте ZIP и выберите здесь «Восстановить из ZIP».</p></details>' : ''}<p>Копия включает песни, настройки, разметку и аудио. Сохраните её перед очисткой браузера или переносом на другой телефон.</p>
   ${action('portable', 'Smartphone', 'Скачать песенник в HTML')}
   <p class="muted" style="margin:0 0 15px">Этот файл открывается в браузере без интернета. После изменений в файле скачайте его заново. Лимит записей для HTML — 125 МБ.</p>
@@ -489,10 +505,12 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
       `<h3>Поиск песен</h3><p>Откройте «Найти песню». Сначала появится раздел «Текст и аккорды». Выберите «Песенник», откройте нужный вариант и нажмите «В песенник». На вкладке «Таймкоды» есть разметки ChoCo, русский рок и учебные партии MIDI. Кнопка «Найти» дополнительно запрашивает MyChords и Аккордус в локальной версии. В разметке можно найти метки строк LRCLIB по названию и исполнителю.</p><h3>1. Добавьте песню</h3><p>Вставьте свой подбор или откройте файл ChordPro, TXT или LAB. Подборы можно искать на ${link('https://mychords.net/ru/', 'MyChords')}, ${link('https://amdm.ru/', 'AmDm')} и ${link('https://www.ultimate-guitar.com/', 'Ultimate Guitar')}.</p>
   <h3>2. Разберите аккорды</h3><p>Нажмите на аккорд в тексте, чтобы увидеть аппликатуры и послушать их. Кнопки − и + меняют тональность, нажатие на название тональности возвращает исходную.</p>
   <h3>3. Играйте под запись</h3><p>Внизу нажмите «Моё аудио» и выберите локальный файл. В разделе «Разметка» добавьте LAB или отметьте аккорды под запись. Во время воспроизведения прокрутка следует за метками. Без музыки включите «Авто» над текстом. Скорость можно изменить ползунком, кнопка «Стоп» останавливает движение.</p>
-<h3>Аккорды по образцу</h3><p>Если в других куплетах есть похожие строки без аккордов, включите флажок над текстом. Бирюзовые аккорды со знаком ≈ подобраны по образцу, возможны ошибки. Они звучат в учебной партии без меток. Файл ChordPro, редактор и точные метки остаются исходными. Выбор сохраняется отдельно для каждой песни.</p>
+<h3>Аккорды по образцу</h3><p>Если в других куплетах есть похожие строки без аккордов, включите флажок над текстом. Бирюзовые аккорды со знаком ≈ подобраны по образцу, возможны ошибки. Они звучат в учебной партии без меток. В исходном подборе экспорт и точные метки не меняются.</p>
+<h3>Свой вариант</h3><p>Нажмите на аккорд в тексте. Введите новый аккорд, подтвердите предложенный или нажмите на корзину. Первая правка создаёт копию в избранном. Меняйте расположение аккордов карандашом в тексте копии. Остальные подсказки ≈ можно скрывать. Оригинал открывается через «Ещё».</p>
+${portable ? '' : '<h3>Аккаунт</h3><p>В библиотеке рядом с названием «Лады» нажмите кнопку входа. На телефоне сначала откройте меню ☰. Для переноса прежних песен выберите «Скопировать в аккаунт».</p>'}
   <p>Без аудио играется учебный гитарный бой. По умолчанию на аккорд приходится 4 доли. Сложные аккорды без схемы пропускаются. Это упрощённые учебные варианты.</p>
   <p>Пробел — воспроизведение и пауза. Стрелки ← и → — переход по аккордам. Если нет меток, переход на 5 секунд.</p>
-  ${action('backup', 'HardDriveDownload', 'Данные и копии')}<p class="muted">Лады 0.4 · ${portable ? 'Переносной файл' : link('./licenses.txt', 'Лицензии библиотек')}</p>`,
+  ${action('backup', 'HardDriveDownload', 'Данные и копии')}<p class="muted">Лады 0.5 · ${portable ? 'Переносной файл' : link('./licenses.txt', 'Лицензии библиотек')}</p>`,
     );
   }
   return {
@@ -500,6 +518,15 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
     catalog,
     new: () => editor(false),
     edit: () => editor(true),
+    variant: () => editor(true, !get().s.personal),
+    duplicate: () => editor(true, true),
+    original: async () => {
+      const song = get().songs.find((x) => x.id === get().s.originalId);
+      if (song) {
+        close();
+        await select(song);
+      }
+    },
     sync,
     audio,
     tap,
@@ -508,7 +535,17 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
     more: () =>
       show(
         'Действия с песней',
-        sourceNote(get().s) +
+        sourceNote(get().s.web ? get().s : { ...get().s, web: get().s.sourceWeb }) +
+          (get().score.rows.length
+            ? action(
+                'duplicate',
+                'SquarePen',
+                get().s.personal ? 'Ещё один вариант' : 'Создать свой вариант',
+              )
+            : '') +
+          (get().songs.some((x) => x.id === get().s.originalId)
+            ? action('original', 'BookOpen', 'Открыть оригинал')
+            : '') +
           action('audio', 'FileMusic', 'Моё аудио') +
           action('sync', 'Timer', 'Разметка аккордов') +
           (get().s.lab ? action('exportLab', 'Timer', 'Скачать разметку LAB') : '') +
@@ -524,7 +561,7 @@ export function dialogs({ show, close, toast, report, commit, refresh, select, g
     delete: () =>
       show(
         'Удалить песню?',
-        `<p>«${esc(get().s.title)}» вместе с её разметкой и записью будет удалена из этого браузера.</p><div class="formfoot">${button('close', 'X', 'Отмена', '', 18, true)}${button('confirmDelete', 'Trash2', 'Удалить', 'primary', 18, true)}</div>`,
+        `<p>«${esc(get().s.title)}» вместе с её разметкой и записью будет удалена ${get().signed ? 'из вашего аккаунта на всех устройствах' : 'из этого браузера'}.</p><div class="formfoot">${button('close', 'X', 'Отмена', '', 18, true)}${button('confirmDelete', 'Trash2', 'Удалить', 'primary', 18, true)}</div>`,
       ),
     confirmDelete: async () => {
       const { songs, s } = get();

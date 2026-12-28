@@ -1,4 +1,4 @@
-import { launch, inspect, url } from './browser.js';
+import { launch, inspect, url, sound } from './browser.js';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -22,26 +22,6 @@ const fill = (id, val) => p.fill('#' + id, val);
 const text = (sel) => p.locator(sel).first().textContent();
 const file = (id, name, data, type = 'text/plain') =>
   p.locator('#' + id).setInputFiles({ name, buffer: Buffer.from(data), mimeType: type });
-function sound() {
-  const hz = 16000,
-    length = hz * 8,
-    buf = Buffer.alloc(44 + length * 2);
-  buf.write('RIFF');
-  buf.writeUInt32LE(36 + length * 2, 4);
-  buf.write('WAVEfmt ', 8);
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20);
-  buf.writeUInt16LE(1, 22);
-  buf.writeUInt32LE(hz, 24);
-  buf.writeUInt32LE(2 * hz, 28);
-  buf.writeUInt16LE(2, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write('data', 36);
-  buf.writeUInt32LE(length * 2, 40);
-  for (let i = 0; i < length; i++)
-    buf.writeInt16LE(700 * Math.sin((i * 2 * Math.PI * 220) / hz), 44 + 2 * i);
-  return buf;
-}
 const download = async (action) => {
   const [dl] = await Promise.all([p.waitForEvent('download'), click(action)]);
   const path = 'qa-output/' + dl.suggestedFilename();

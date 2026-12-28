@@ -1,10 +1,12 @@
 import { createScroller } from './scroll.js';
-import { suggestions, withSuggestions } from './verses.js';
+import { withSuggestions } from './verses.js';
 import { lineOnly } from './sync-lines.js';
-import { chart, shift, shapes, timing, at, formatTime } from './music.js';
+import { arrangement, draft, hasFixedChords } from './variants.js';
+import { shift, shapes, timing, at, formatTime } from './music.js';
 import { player, strum, wake } from './sound.js';
 import { icon, diagram, esc } from './art.js';
-import { openDB, save, audioFile, validate, portable } from './store.js';
+import { accounts } from './account.js';
+import { storedSongs, openDB, save, audioFile, validate, portable } from './store.js';
 import {
   $,
   all,
@@ -130,6 +132,7 @@ async function toggleVerseHints(checked) {
   quick({ verseHints: checked });
   updateProjection(s.audioName && player.ready ? player.total : 0);
   $('#verseOption .jumpHint').hidden = !checked;
+  $('#verseOption .editDraft').hidden = !checked;
   $('#verseOption small').textContent = checked ? 'Могут быть ошибки' : 'Подсказать в других куплетах';
   if (practiceHints()) {
     const original = old === sourceScore ? idx : old.chords[idx]?.original;
@@ -154,16 +157,18 @@ async function toggleVerseHints(checked) {
   paint();
 }
 const narrow = () => window.matchMedia('(max-width: 1020px)').matches;
+let profile;
+const localKey = (key) => 'ladi.' + (profile && key === 'last' ? profile + '.' : '') + key;
 const remember = (key, value) => {
   if (portable) return;
   try {
-    localStorage.setItem('ladi.' + key, value);
+    localStorage.setItem(localKey(key), value);
   } catch {}
 };
 const recall = (key) => {
   if (portable) return null;
   try {
-    return localStorage.getItem('ladi.' + key);
+    return localStorage.getItem(localKey(key));
   } catch {
     return null;
   }
@@ -242,6 +247,7 @@ function render() {
   toolbar(s);
   updateScrollSwitch();
   $('#verseOption').innerHTML = hintToggle(plan.size, s.verseHints === true, 'verseHints');
+  if (s.personal && plan.size) $('#verseOption .editDraft span').textContent = 'Править';
   lyrics(s, score, timeline);
   keys = cards(s, score, timeline);
   rail(keys);
@@ -263,8 +269,7 @@ async function select(song, position = 0, resume = false) {
     return;
   }
   remember('last', s.id);
-  sourceScore = chart(s.body);
-  plan = suggestions(sourceScore);
+  ({ base: sourceScore, plan } = arrangement(s));
   updateProjection();
   let blob;
   try {
@@ -481,7 +486,9 @@ function zoom(by) {
   quick({ zoom: Math.max(-3, Math.min(6, s.zoom + by)) });
   $('#sheet').style.setProperty('--scale', s.zoom * 2 + 'px');
 }
-function detail(name, index = 0) {
+let chordTarget;
+function detail(name, index = 0, target) {
+  chordTarget = target;
   const variants = shapes(name),
     p = variants[index];
   selected = index;
@@ -498,12 +505,77 @@ function detail(name, index = 0) {
  <p class="muted">Слева направо — от толстой струны к тонкой. Цифры в кружках обозначают пальцы от указательного (1) до мизинца (4). × — не играть, ○ — открытая струна.</p>`
       : '<p>Для этого обозначения пока нет схемы. Аккорд сохранён в подборе.</p>',
   );
+  if (!target) return;
+  const fresh = !s.personal || hasFixedChords(s);
+  const title = fresh ? 'Сохранить свой вариант' : 'Сохранить правку';
+  const form = document.createElement('form');
+  form.id = 'chordEdit';
+  form.innerHTML = `<label>Аккорд в этом месте<input name="chord" maxlength="24" autocomplete="off" spellcheck="false" value="${esc(name)}"></label>
+  <div class="chordActions"><button type="submit" class="btn primary">${esc(title)}</button><button type="submit" name="remove" class="btn" aria-label="Убрать аккорд">${icon('Trash2', 17)}</button></div>
+  <p class="muted">${fresh ? 'Копия попадёт в избранное. Оригинал сохранится.' : 'Изменится только этот аккорд в вашем варианте.'}${hasFixedChords(s) ? ' Точные метки аккордов останутся в оригинале.' : ''}</p>`;
+  $('.modalBody').prepend(form);
+  form.append($('#formError'));
+  const input = form.elements.chord;
+  input.onfocus = () => input.select();
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    if (form.dataset.busy) return;
+    const removing = ev.submitter?.name === 'remove';
+    try {
+      if (!removing && !input.value.trim()) throw Error('Введите аккорд или нажмите на корзину.');
+      form.dataset.busy = '1';
+      const next = draft(s, { ...target, from: name, to: removing ? '' : input.value }, fresh);
+      const top = reader.scrollTop;
+      const blob = fresh && s.audioName ? await audioFile(s.id) : undefined;
+      if (fresh && s.audioName && !blob)
+        throw Error('Нет записи для копирования. Прикрепите её заново.');
+      await commit(next, blob);
+      reader.scrollTop = top;
+      toast(
+        portable
+          ? 'Скачайте обновлённый HTML для сохранения'
+          : fresh
+            ? 'Свой вариант добавлен в избранное'
+            : 'Правка сохранена',
+      );
+    } catch (err) {
+      delete form.dataset.busy;
+      report(err);
+    }
+  };
 }
 function variation(step) {
   const name = $('.bigChord').dataset.name,
     len = shapes(name).length;
-  detail(name, (selected + step + len) % len);
+  detail(name, (selected + step + len) % len, chordTarget);
 }
+const auth = accounts({
+  show,
+  close,
+  report,
+  toast,
+  canRefresh: () => !player.playing && !scroller.running && (!modal.open || !!$('#syncState')),
+  refresh: async (ids, imported = false) => {
+    const next = await storedSongs();
+    const current = s;
+    songs = next;
+    if (imported) {
+      fav = false;
+      $('#search').value = '';
+      layout.classList.remove('open');
+    }
+    if (imported || !current || ids.includes(current.id)) {
+      const target = next.find((item) => item.id === (imported ? ids[0] : current?.id)) || next[0];
+      const top = reader.scrollTop;
+      await select(target);
+      if (target && target.id === current?.id) reader.scrollTop = top;
+    } else {
+      const i = next.findIndex((item) => item.id === current.id);
+      if (i !== -1) next[i] = current;
+      refresh();
+    }
+  },
+});
 const ui = dialogs({
   show,
   close,
@@ -512,7 +584,7 @@ const ui = dialogs({
   commit,
   refresh,
   select,
-  get: () => ({ s, songs, score: sourceScore, timeline, offline }),
+  get: () => ({ s, songs, score: sourceScore, timeline, offline, signed: auth.signed() }),
   add: (items) => {
     songs.unshift(...items);
     fav = false;
@@ -521,6 +593,7 @@ const ui = dialogs({
   },
 });
 const actions = {
+  ...auth.actions,
   ...ui,
   close,
   library: () => {
@@ -618,7 +691,12 @@ document.addEventListener('click', async (ev) => {
     else if (d.song) {
       layout.classList.remove('open');
       await select(songs.find((x) => x.id === d.song));
-    } else if (d.chord) detail(d.chord);
+    } else if (d.chord)
+      detail(
+        d.chord,
+        0,
+        d.part != null ? { row: +b.closest('[data-row]').dataset.row, part: +d.part } : undefined,
+      );
     else if (d.cue != null) seek(timeline.events[+d.cue].start + (s.audioName ? s.offset : 0));
     else if (d.speed) {
       await player.setSpeed(+d.speed);
@@ -694,19 +772,26 @@ setInterval(() => {
   if (player.playing) paint();
 }, 65);
 async function init() {
-  side();
+  profile = await auth.init();
+  side(portable);
   scroller.speed = recall('scrollSpeed');
   speedLabel();
-  songs = await openDB();
+  songs = await openDB(profile);
   cacheApp();
   await select(songs.find((x) => x.id === recall('last')) || songs[0]);
   const openCatalogLink = () => {
+    if (location.hash === '#account' && !portable && !modal.open) {
+      history.replaceState(null, '', location.pathname + location.search);
+      auth.actions.profile().catch(report);
+      return;
+    }
     if (!['#rock', '#songs', '#choco'].includes(location.hash) || portable) return;
     if (modal.open && !$('#siteForm')) return;
     ui.findSongs(location.hash === '#rock' ? 'timed' : location.hash === '#choco' ? 'choco' : 'plain');
     history.replaceState(null, '', location.pathname + location.search);
   };
   openCatalogLink();
+  auth.start().catch(report);
   window.addEventListener('hashchange', openCatalogLink);
   if (portable) toast('Режим файла. Чтобы сохранить изменения, скачайте новый HTML из меню библиотеки.');
 }

@@ -1,7 +1,10 @@
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { parseLab, chart, isChord } from './music.js';
 import demo from './demos.js';
-let db;
+let db, account, changed;
+export const onLibraryChange = (fn) => {
+  changed = fn;
+};
 export const portable = typeof document !== 'undefined' && !!document.getElementById('library-pack');
 const memory = new Map();
 let original;
@@ -44,23 +47,163 @@ function request(r) {
   });
 }
 function tx(write) {
-  const t = db.transaction(['songs', 'audio'], write ? 'readwrite' : 'readonly');
+  const t = db.transaction(
+    account ? ['songs', 'audio', 'state'] : ['songs', 'audio'],
+    write ? 'readwrite' : 'readonly',
+  );
   const done = new Promise((ok, no) => {
     t.oncomplete = ok;
     t.onabort = () => no(t.error || Error('Не удалось записать данные'));
   });
-  return { songs: t.objectStore('songs'), audio: t.objectStore('audio'), done };
+  return {
+    songs: t.objectStore('songs'),
+    audio: t.objectStore('audio'),
+    state: account ? t.objectStore('state') : null,
+    done,
+  };
 }
-export async function openDB() {
-  if (portable) return openPortable();
-  const r = indexedDB.open('ladi-library', 1);
+async function library(profile) {
+  const r = indexedDB.open(profile ? 'ladi-profile-' + profile : 'ladi-library', 1);
   r.onupgradeneeded = () => {
     const songs = r.result.createObjectStore('songs', { keyPath: 'id' });
     r.result.createObjectStore('audio');
-    for (const s of demo) songs.add(s);
+    if (profile) r.result.createObjectStore('state');
+    for (const s of demo) songs.add(profile ? { ...s, fav: false } : s);
   };
-  db = await request(r);
+  return request(r);
+}
+export async function openDB(profile) {
+  if (portable) return openPortable();
+  account = profile;
+  db = await library(profile);
+  return storedSongs();
+}
+export async function storedSongs() {
   return (await request(tx().songs.getAll())).sort((a, b) => (b.created || 0) - (a.created || 0));
+}
+// Changes and their upload markers must commit together, including restores and removals.
+function mark(t, ids) {
+  if (!t.state || !ids.length) return;
+  const r = t.state.get('sync');
+  r.onsuccess = () => {
+    const state = r.result || {},
+      dirty = new Map(state.dirty);
+    for (const id of ids) dirty.set(id, crypto.randomUUID());
+    t.state.put({ ...state, dirty: [...dirty] }, 'sync');
+  };
+  t.done.then(
+    () => changed?.(),
+    () => {},
+  );
+}
+export async function snapshot() {
+  const t = tx();
+  const [songs, meta] = await Promise.all([request(t.songs.getAll()), request(t.state.get('sync'))]);
+  return {
+    songs: new Map(songs.map((s) => [s.id, s])),
+    heads: new Map(meta?.heads),
+    dirty: new Map(meta?.dirty),
+    last: meta?.last,
+  };
+}
+export async function accept(snapshot, entries, canRefresh) {
+  const t = tx(true),
+    state = (await request(t.state.get('sync'))) || {};
+  const dirty = new Map(state.dirty),
+    heads = new Map(state.heads),
+    updates = [];
+  // A conflict copy uses the local revision as its ID. Carry its recording
+  // across before applying a remote deletion to the original.
+  const recordings = new Map();
+  const copies = new Set(entries.filter((e) => e.song && e.id === e.rev).map((e) => e.id));
+  for (const [id, rev] of snapshot.dirty) {
+    const source = snapshot.songs.get(id);
+    if (source?.audioName && copies.has(rev) && dirty.get(id) === rev) {
+      const blob = await request(t.audio.get(id));
+      if (blob) recordings.set(rev, { source, blob });
+    }
+  }
+  const now = Date.now();
+  let deferred = false;
+  for (const entry of entries) {
+    const { id, rev, song } = entry;
+    if (heads.get(id) === rev) continue;
+    if (rev === snapshot.dirty.get(id)) {
+      heads.set(id, rev);
+      if (dirty.get(id) === rev) dirty.delete(id);
+      continue;
+    }
+    // A user can still be typing, playing or making another edit during a request.
+    if (dirty.get(id) !== snapshot.dirty.get(id) || !canRefresh()) {
+      deferred = true;
+      continue;
+    }
+    heads.set(id, rev);
+    dirty.delete(id);
+    const local = snapshot.songs.get(id) || recordings.get(id)?.source;
+    if (song) {
+      const next = { ...song };
+      if (recordings.has(id)) t.audio.put(recordings.get(id).blob, id);
+      if (local?.audioName)
+        Object.assign(next, { audioName: local.audioName, audioType: local.audioType });
+      t.songs.put(next);
+    } else {
+      t.songs.delete(id);
+      t.audio.delete(id);
+    }
+    updates.push(id);
+  }
+  const last = deferred || dirty.size ? state.last : now;
+  t.state.put({ heads: [...heads], dirty: [...dirty], last }, 'sync');
+  await t.done;
+  return { updates, last, pending: dirty.size, deferred };
+}
+export async function guestItems() {
+  const guest = await library();
+  try {
+    const songs = await request(guest.transaction('songs').objectStore('songs').getAll());
+    const { songs: existing, heads, dirty } = await snapshot();
+    return songs.filter(
+      (song) =>
+        !heads.has(song.id) &&
+        !dirty.has(song.id) &&
+        (!existing.has(song.id) ||
+          (existing.get(song.id)?.demo &&
+            JSON.stringify(song) !== JSON.stringify(demo.find((d) => d.id === song.id)))),
+    );
+  } finally {
+    guest.close();
+  }
+}
+export async function importGuest(onlyFav = false) {
+  const candidates = (await guestItems()).filter((s) => !onlyFav || s.fav);
+  if (!candidates.length) return [];
+  const guest = await library();
+  try {
+    const files = guest.transaction('audio').objectStore('audio');
+    const blobs = await Promise.all(
+      candidates.map((s) => (s.audioName ? request(files.get(s.id)) : null)),
+    );
+    const t = tx(true);
+    const meta = await request(t.state.get('sync'));
+    const known = new Map([...(meta?.heads || []), ...(meta?.dirty || [])]);
+    const added = [];
+    for (const [i, s] of candidates.entries()) {
+      if (known.has(s.id)) continue;
+      if (s.audioName && !blobs[i]) {
+        t.songs.put({ ...s, audioName: undefined, audioType: undefined });
+      } else {
+        t.songs.put(s);
+        if (blobs[i]) t.audio.put(blobs[i], s.id);
+      }
+      added.push(s.id);
+    }
+    mark(t, added);
+    await t.done;
+    return added;
+  } finally {
+    guest.close();
+  }
 }
 export function audioFile(id) {
   if (portable) return Promise.resolve(memory.get(id));
@@ -74,6 +217,7 @@ export function save(song, blob) {
   }
   const t = tx(true);
   t.songs.put(song);
+  mark(t, [song.id]);
   if (blob === null) t.audio.delete(song.id);
   else if (blob) t.audio.put(blob, song.id);
   return t.done;
@@ -85,6 +229,7 @@ export function remove(id) {
   }
   const t = tx(true);
   t.songs.delete(id);
+  mark(t, [id]);
   t.audio.delete(id);
   return t.done;
 }
@@ -158,6 +303,13 @@ export function validate(s) {
     )
       throw Error('Повреждены метки строк');
   }
+  if (
+    s.unconfirmed !== undefined &&
+    (!Array.isArray(s.unconfirmed) ||
+      s.unconfirmed.length > score.chords.length ||
+      !s.unconfirmed.every((i) => Number.isInteger(i) && score.chords[i]))
+  )
+    throw Error('Повреждены подсказки');
   if (!score.rows.length && !s.lab) throw Error('Вставьте текст или добавьте разметку');
   if (score.chords.length > 4000) throw Error('Слишком много аккордов');
   return s;
@@ -200,6 +352,10 @@ export async function restore(file, existing) {
     t.songs.add(s);
     if (b) t.audio.add(b, s.id);
   }
+  mark(
+    t,
+    added.map(([song]) => song.id),
+  );
   await t.done;
   return added.map((a) => a[0]);
 }

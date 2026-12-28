@@ -51,7 +51,7 @@ const server = createServer((req, res) => {
     'X-Ladi-Version': '0.3',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy':
-      "default-src 'self'; connect-src 'self' https://isophonics.net https://lrclib.net https://music.sneznyj.com https://raw.githubusercontent.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+      "default-src 'self'; connect-src 'self' https://isophonics.net https://lrclib.net https://music.sneznyj.com https://raw.githubusercontent.com https://5apps.com https://storage.5apps.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
   });
   res.end(readFileSync('dist/' + file));
 });

@@ -152,17 +152,18 @@ export function metadata(body) {
     if (map[m[1]]) info[map[m[1]]] = m[2].trim();
   return info;
 }
-export function chart(body) {
+export function chart(body, locations) {
   const rows = [],
     chords = [];
   let gap = false;
-  for (const raw of normalize(body).split('\n')) {
+  for (const [index, raw] of normalize(body).split('\n').entries()) {
     const line = raw.trim();
     if (!line) {
       gap = true;
       continue;
     }
     if (line.startsWith('#')) continue;
+    if (locations) locations[rows.length] = index;
     const breakBefore = gap && rows.length > 0;
     gap = false;
     const dir = line.match(/^\{(\w+)(?::\s*(.*?))?\}$/);
