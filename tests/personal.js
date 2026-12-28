@@ -97,6 +97,7 @@ async function device(mobile) {
   };
   async function login(name) {
     await profile();
+    await p.click('.legacyLogin summary');
     await p.fill('#loginName', name);
     if (mobile) await shot('login');
     await p.click('#loginForm button');
@@ -172,6 +173,9 @@ try {
   await hide();
   const id = cloud().find((e) => e.song.personal).id;
   assert.equal(cloud().find((e) => e.id === id).song.fav, true);
+  await open();
+  await p.locator('[data-song="' + id + '"]').click();
+  await p.waitForSelector('#total:text-is("0:08")');
   const b = await device(false);
   await b.login('strum');
   await b.click('close');
@@ -203,6 +207,8 @@ try {
   assert.ok(cloud().some((e) => e.song.title === 'Правка на компьютере'));
   await until(() => awaitable(p, '#profile[data-state=done]'));
   const copy = cloud().find((e) => e.song.title.startsWith('Правка на телефоне'));
+  assert.notEqual(copy.id, id);
+  assert.equal(cloud().find((e) => e.id === id).song.title, 'Правка на компьютере');
   await open();
   await p.locator('[data-song="' + copy.id + '"]').click();
   await p.waitForSelector('#total:text-is("0:08")');

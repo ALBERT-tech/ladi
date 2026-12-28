@@ -1,0 +1,34 @@
+[Unit]
+Description=Ladi personal song library
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=ladi
+StateDirectory=ladi
+StateDirectoryMode=0700
+WorkingDirectory=/opt/ladi
+Environment=PYTHONPATH=/opt/ladi/vendor
+EnvironmentFile=-/etc/ladi.conf
+ExecStart=/usr/bin/python3 -Bs /opt/ladi/service.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryHigh=128M
+MemoryMax=192M
+MemorySwapMax=0
+TasksMax=12
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

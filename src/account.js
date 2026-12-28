@@ -1,6 +1,15 @@
 import { $, button } from './view.js';
 import { esc, icon } from './art.js';
-import { session, beginLogin, takeCallback, connect, exchange } from './cloud.js';
+import {
+  session,
+  beginYandex,
+  signOut,
+  webApp,
+  beginLogin,
+  takeCallback,
+  connect,
+  exchange,
+} from './cloud.js';
 import { portable, snapshot, accept, onLibraryChange, guestItems, importGuest } from './store.js';
 
 export function accounts({ show, close, report, toast, refresh, canRefresh }) {
@@ -13,6 +22,7 @@ export function accounts({ show, close, report, toast, refresh, canRefresh }) {
     justSignedIn = false,
     notice = '',
     deferred = false;
+  const label = () => (account.provider === 'yandex' ? account.label : account.user + '@5apps.com');
   const eventKey = 'ladi.account-changed';
   const channel =
     !portable && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('ladi-library') : null;
@@ -38,10 +48,15 @@ export function accounts({ show, close, report, toast, refresh, canRefresh }) {
     account = await session();
     if (callback) {
       try {
-        if (account && account.user !== callback.user)
+        if (account && account.provider !== callback.provider)
           throw Error('Сначала выйдите из текущего аккаунта.');
         $('#sheet').textContent = 'Открываю личный песенник…';
         const confirmed = await connect(callback);
+        if (account && account.user !== confirmed.user) {
+          await signOut(confirmed).catch(() => {});
+          throw Error('Выбран другой аккаунт. Сначала выйдите из текущего.');
+        }
+        if (account?.provider === 'yandex') await signOut(account).catch(() => {});
         await switchSession(confirmed);
         account = confirmed;
         justSignedIn = true;
@@ -63,11 +78,12 @@ export function accounts({ show, close, report, toast, refresh, canRefresh }) {
     const btn = $('#profile');
     btn.dataset.state = state;
     btn.title =
-      account.user +
+      label() +
       ' · ' +
       (failure || (busy ? 'Синхронизация' : pending ? 'Ожидает отправки' : 'Мой аккаунт'));
     btn.setAttribute('aria-label', btn.title);
-    btn.querySelector('span').textContent = account.user;
+    btn.querySelector('span').textContent =
+      account.provider === 'yandex' ? account.label.split('@')[0] : account.user;
     const el = $('#syncState');
     if (el) {
       el.dataset.state = state;
@@ -150,13 +166,38 @@ export function accounts({ show, close, report, toast, refresh, canRefresh }) {
   function login() {
     show(
       'Вход в «Лады»',
-      `<p>Войдите через <b>5apps Storage</b>, чтобы открыть свои песни, избранное и правки на другом устройстве.</p>
+      `<p>Ваши песни, избранное и правки на телефоне и компьютере.</p>
+    ${
+      !account || account.provider === 'yandex'
+        ? location.origin + location.pathname === webApp
+          ? '<button type="button" class="btn yandexLogin" id="yandexLogin"><span>Я</span>Войти с Яндекс ID</button>' +
+            '<p class="muted">Яндекс сообщит приложению адрес почты. Доступ к письмам не нужен. Песни и правки хранятся на Robotender, аудио остаётся на устройстве.</p>' +
+            '<p class="muted">После входа можно скопировать все гостевые песни или только избранное. <a href="https://github.com/ALBERT-tech/ladi/blob/main/SOURCES.md" target="_blank" rel="noopener noreferrer">Как хранятся данные</a></p>'
+          : '<p><a href="' +
+            webApp +
+            '#account" target="_blank" rel="noopener noreferrer">Открыть вход с Яндекс ID на сайте «Ладов» ↗</a></p><p class="muted">Для переноса из локального приложения используйте ZIP в разделе «Данные и копии».</p>'
+        : ''
+    }
+    ${account?.provider === 'yandex' ? '' : '<details class="legacyLogin" ' + (account ? 'open' : '') + '><summary>Уже есть песни в 5apps?</summary>'}
+    <div ${account?.provider === 'yandex' ? 'hidden' : ''}>
     <form id="loginForm"><label>Имя пользователя 5apps<input id="loginName" placeholder="Например, gitarist" required maxlength="74" spellcheck="false" autocapitalize="none" autocomplete="username"></label>
     <button class="btn primary" type="submit">${icon('CircleUserRound', 19)}Продолжить в 5apps</button></form>
-    <p>Нет аккаунта? <a href="https://5apps.com/users/sign_up?site=storage" target="_blank" rel="noopener noreferrer">Создать в 5apps ↗</a></p>
+    <p class="muted">Чтобы перенести песни из 5apps, войдите в прежний аккаунт, скачайте ZIP и выйдите. После входа с Яндекс ID восстановите ZIP через «Данные и копии».</p>
     <p class="muted">Пароль вводится на сайте 5apps. Разрешите доступ к папке ladi. Песни и правки в аккаунте будут сохраняться в ней автоматически. Аудио останется на устройстве.</p>
-    <p class="muted">Гостевые песни можно скопировать после входа. На общем устройстве выходите из аккаунта после игры.</p>`,
+    </div>${account?.provider === 'yandex' ? '' : '</details>'}`,
     );
+    const yandex = $('#yandexLogin');
+    if (yandex)
+      yandex.onclick = async () => {
+        yandex.disabled = true;
+        $('#formError').textContent = '';
+        try {
+          await beginYandex();
+        } catch (e) {
+          yandex.disabled = false;
+          report(e);
+        }
+      };
     const form = $('#loginForm');
     if (account) $('#loginName').value = account.user;
     form.onsubmit = async (e) => {
@@ -176,10 +217,10 @@ export function accounts({ show, close, report, toast, refresh, canRefresh }) {
     if (!account) return login();
     show(
       'Мой аккаунт',
-      `<div class="panel">${icon('CircleUserRound', 24)}<div><b>${esc(account.user)}@5apps.com</b><div id="syncState" role="status"></div></div></div>
+      `<div class="panel">${icon('CircleUserRound', 24)}<div><b>${esc(label())}</b>${account.provider === 'yandex' ? '<div>Яндекс ID · Robotender</div>' : ''}<div id="syncState" role="status"></div></div></div>
       <button class="btn rowbutton" id="syncNow">${icon('RefreshCw', 19)}Синхронизировать</button>
       <div id="guestImport"></div>
-      <p class="muted">Здесь хранятся ваши песни, избранное, настройки и правки. Файлы аудио остаются в этом браузере. На другом устройстве войдите с тем же именем.</p>
+      <p class="muted">Здесь хранятся ваши песни, избранное, настройки и правки. Файлы аудио остаются в этом браузере. На другом устройстве выберите тот же аккаунт.</p>
       ${button('backup', 'HardDriveDownload', 'Данные и копии', 'rowbutton', 18, true)}
       ${button('reconnect', 'CircleUserRound', 'Войти заново', 'rowbutton', 18, true)}
       ${button('logout', 'PanelLeftOpen', 'Выйти из аккаунта', 'rowbutton', 18, true)}`,
@@ -219,6 +260,10 @@ export function accounts({ show, close, report, toast, refresh, canRefresh }) {
   }
   async function start() {
     if (portable) return;
+    if (sessionStorage.getItem('ladi.logout-warning')) {
+      sessionStorage.removeItem('ladi.logout-warning');
+      toast('Выход на устройстве выполнен. Сервер не подтвердил завершение сеанса.');
+    }
     if (notice) toast(notice);
     if (!account) return;
     onLibraryChange(() => {
@@ -256,6 +301,11 @@ export function accounts({ show, close, report, toast, refresh, canRefresh }) {
       reconnect: login,
       logout,
       endSession: async () => {
+        try {
+          await signOut(account);
+        } catch {
+          sessionStorage.setItem('ladi.logout-warning', '1');
+        }
         await switchSession(null);
         location.reload();
       },

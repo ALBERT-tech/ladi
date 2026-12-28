@@ -1,5 +1,7 @@
 import { validate } from './store.js';
 
+const api = 'https://robotender.ru/ladi/';
+export const webApp = 'https://albert-tech.github.io/ladi/';
 const provider = 'https://5apps.com';
 const storage = 'https://storage.5apps.com/';
 const handshake = 'ladi.sign-in';
@@ -13,21 +15,33 @@ const options = {
   referrerPolicy: 'no-referrer',
 };
 async function http(url, init = {}) {
+  const local = url.startsWith(api);
+  const name = local ? 'Robotender' : '5apps';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);
   try {
     const response = await fetch(url, { ...options, ...init, signal: controller.signal });
+    if (local) {
+      if (response.status === 503 && url === api + 'config')
+        throw Error('Подключение Яндекс ID ещё не завершено. Гостевой режим доступен.');
+      if (response.status === 401 && url === api + 'session' && init.method === 'POST')
+        throw Error('Яндекс не подтвердил вход. Повторите вход с начала.');
+      if (response.status === 502) throw Error('Яндекс ID не ответил. Повторите вход позже.');
+      if (response.status === 413) throw Error('Песенник больше 8 МБ. Сохраните ZIP.');
+      if (response.status === 507) throw Error('Недостаточно места на Robotender. Сохраните ZIP.');
+      if (response.status === 429) throw Error('Слишком много запросов. Повторите через минуту.');
+    }
     if (response.status === 401 || response.status === 403)
       throw Error('Нет доступа к папке «Ладов». Войдите заново.');
     if (response.status === 413 || response.status === 507) throw Error('Не хватает места в 5apps.');
     if (!response.ok && ![304, 404, 412].includes(response.status))
-      throw Error('Ответ 5apps — HTTP ' + response.status);
+      throw Error('Ответ ' + name + ' — HTTP ' + response.status);
     if (+response.headers.get('Content-Length') > limit)
       throw Error('Песенник больше 24 МБ. Загрузка остановлена.');
     return { response, text: await response.text() };
   } catch (e) {
-    if (e.name === 'AbortError') throw Error('5apps не ответил за 25 секунд.');
-    if (e instanceof TypeError) throw Error('Нет связи с 5apps. Проверьте интернет.');
+    if (e.name === 'AbortError') throw Error(name + ' не ответил за 25 секунд.');
+    if (e instanceof TypeError) throw Error('Нет связи с ' + name + '. Проверьте интернет.');
     throw e;
   } finally {
     clearTimeout(timer);
@@ -56,6 +70,81 @@ export function session(value) {
       };
     };
   });
+}
+const yandexFlow = 'ladi.yandex';
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+}
+export async function beginYandex() {
+  const { response, text } = await http(api + 'config');
+  if (!response.ok) throw Error('Сервис входа недоступен.');
+  const config = parseData(text);
+  if (
+    !/^[a-zA-Z0-9_-]{12,100}$/.test(config.clientId) ||
+    config.redirect !== webApp ||
+    location.origin + location.pathname !== webApp
+  )
+    throw Error('Для входа откройте сайт Ладов.');
+  const state = crypto.randomUUID();
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = base64url(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))),
+  );
+  sessionStorage.setItem(yandexFlow, JSON.stringify({ state, verifier, at: Date.now() }));
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: config.clientId,
+    redirect_uri: webApp,
+    scope: 'login:email',
+    state,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+  });
+  location.assign('https://oauth.yandex.ru/authorize?' + params);
+}
+function takeYandex(params) {
+  history.replaceState(null, '', location.pathname);
+  const pending = JSON.parse(sessionStorage.getItem(yandexFlow) || 'null');
+  sessionStorage.removeItem(yandexFlow);
+  if (
+    !pending?.state ||
+    pending.state !== params.get('state') ||
+    Date.now() - pending.at > 20 * 60 * 1000
+  )
+    throw Error('Сеанс Яндекса истёк или не совпал. Начните вход заново.');
+  if (!params.get('code') || params.has('error')) throw Error('Вход через Яндекс отменён.');
+  return { provider: 'yandex', code: params.get('code'), verifier: pending.verifier };
+}
+async function yandexSession({ code, verifier }) {
+  const { text, response } = await http(api + 'session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, verifier }),
+  });
+  if (!response.ok) throw Error('Сервис входа недоступен.');
+  const { id, token, label } = parseData(text);
+  if (!uuid.test(id) || !/^[a-zA-Z0-9_-]{43}$/.test(token) || typeof label !== 'string')
+    throw Error('Не удалось проверить ответ сервера.');
+  return { id, provider: 'yandex', user: 'ya-' + id, label, token };
+}
+export async function signOut(account) {
+  if (account?.provider !== 'yandex') return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const r = await fetch(api + 'session', {
+      ...options,
+      method: 'DELETE',
+      headers: authorize(account),
+      signal: controller.signal,
+    });
+    if (!r.ok && r.status !== 401) throw Error();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 export async function beginLogin(value) {
   const user = value
@@ -88,6 +177,8 @@ export async function beginLogin(value) {
 // 5apps advertises the remoteStorage 1.0 OAuth endpoint. Never accept a
 // provider/host from the callback, a pasted token or an unsolicited redirect.
 export function takeCallback() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('code') || params.has('error')) return takeYandex(params);
   const hash = new URLSearchParams(location.hash.slice(1));
   if (!hash.has('access_token') && !hash.has('error')) return null;
   history.replaceState(null, '', location.pathname);
@@ -134,12 +225,15 @@ export function checkCloud(data) {
   return data;
 }
 function target(account) {
+  if (account.provider === 'yandex') return api + 'library';
   if (!userPattern.test(account.user)) throw Error('Неверное имя 5apps.');
   return storage + account.user + '/ladi/library.json';
 }
 const authorize = (account) => ({ Authorization: 'Bearer ' + account.token });
 async function put(account, data, etag) {
   const body = JSON.stringify(data);
+  if (account.provider === 'yandex' && new Blob([body]).size > 8 * 1024 * 1024)
+    throw Error('Лимит на Robotender — 8 МБ. Сохраните ZIP.');
   if (new Blob([body]).size > limit) throw Error('Лимит облачной копии — 24 МБ. Сохраните ZIP.');
   const { response } = await http(target(account), {
     method: 'PUT',
@@ -151,14 +245,14 @@ async function put(account, data, etag) {
     },
   });
   if (response.status === 412) return false;
-  if (!response.ok) throw Error('5apps не принял изменения.');
+  if (!response.ok) throw Error('Облачное хранилище не приняло изменения.');
   return true;
 }
 function parseData(text) {
   try {
     return JSON.parse(text);
   } catch {
-    throw Error('5apps вернул нечитаемые данные. Запись остановлена.');
+    throw Error('Облако вернуло нечитаемые данные. Запись остановлена.');
   }
 }
 let cache;
@@ -179,6 +273,7 @@ async function load(account) {
   return remote;
 }
 export async function connect(account) {
+  if (account.provider === 'yandex') return yandexSession(account);
   const remote = await load(account);
   if (remote) return { ...account, id: remote.data.id };
   const empty = { format: 1, id: crypto.randomUUID(), entries: [] };
@@ -223,7 +318,7 @@ export function merge(data, { songs, heads, dirty }) {
 export async function exchange(account, local) {
   for (let i = 0; i < 3; i++) {
     const remote = await load(account);
-    if (!remote) throw Error('Облачная копия не найдена. Сохраните ZIP и проверьте 5apps.');
+    if (!remote) throw Error('Облачная копия не найдена. Сохраните ZIP и проверьте хранилище.');
     const ids = new Set(remote.data.entries.map((e) => e.id));
     if ([...local.heads.keys()].some((id) => !ids.has(id)))
       throw Error('Облачная копия неполная. Запись остановлена.');

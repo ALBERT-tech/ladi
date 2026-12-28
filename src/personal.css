@@ -44,6 +44,46 @@
   font-size: 12px;
   font-weight: 800;
 }
+.yandexLogin {
+  width: 100%;
+  height: 48px;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  background: #1b1b1c;
+  color: white;
+  border: 0;
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.yandexLogin span {
+  display: grid;
+  place-items: center;
+  background: #ff3333;
+  color: #fff;
+  font: 700 19px Arial;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.yandexLogin:hover {
+  background: #333;
+  color: #fff;
+}
+.legacyLogin {
+  border-top: 1px solid var(--divider);
+  padding-top: 12px;
+}
+.legacyLogin summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: #5e5b57;
+}
+.legacyLogin form {
+  margin-top: 12px;
+}
 #loginForm .btn {
   width: 100%;
   margin: 12px 0 18px;
